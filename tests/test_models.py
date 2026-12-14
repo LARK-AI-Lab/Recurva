@@ -1,0 +1,428 @@
+"""Per-call model accounting from worker threads (refactor items #3 and #4)."""
+
+from __future__ import annotations
+
+import asyncio
+import http.server
+import json
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from recurva import (
+    Budget,
+    Candidate,
+    Commit,
+    EvaluationRecord,
+    Experiment,
+    FakeProvider,
+    LayerDefinition,
+    Limit,
+    MethodBase,
+    OpenAIProvider,
+    primary_metric,
+)
+from recurva.budget import BudgetExceeded
+
+CALLS_MADE: list[int] = []
+
+
+def agent_loop(model, turns: int) -> str:
+    """A blocking agent loop, like examples/harness2/agent.run_session."""
+    messages = [{"role": "user", "content": "x" * 400}]
+    for i in range(turns):
+        resp = model.chat(messages, max_tokens=10)
+        CALLS_MADE.append(i)
+        messages.append({"role": "assistant", "content": resp.content})
+    return "done"
+
+
+class ThreadedAgentMethod(MethodBase):
+    async def step(self, ctx):
+        model = ctx.sync_model()
+        out = await asyncio.to_thread(agent_loop, model, ctx.params["turns"])
+        return Commit([Candidate({"v": ctx.put_json(out)})])
+
+
+def layer(turns: int, budget: Budget | None = None) -> LayerDefinition:
+    return LayerDefinition(
+        name="agent",
+        targets={"v": ""},
+        method=ThreadedAgentMethod,
+        params={"turns": turns},
+        budget=budget or Budget(),
+    )
+
+
+def fake_models():
+    return {"default": FakeProvider(lambda messages, kwargs: "ok")}
+
+
+async def test_sync_model_charges_every_call(tmp_path: Path):
+    CALLS_MADE.clear()
+    exp = Experiment(tmp_path, models=fake_models())
+    result = await exp.run(layer(turns=5))
+    assert result.status == "completed"
+    usage = [
+        e for e in exp.store.events() if e["type"] == "usage" and e["source"] == "model:default"
+    ]
+    assert len(usage) == 5 == len(CALLS_MADE)
+    assert result.cost["model_calls"] == 5
+
+
+async def test_hard_budget_stops_threaded_session_mid_way(tmp_path: Path):
+    CALLS_MADE.clear()
+    # each fake call costs ~100+ input tokens; allow only a few calls
+    exp = Experiment(tmp_path, models=fake_models())
+    result = await exp.run(layer(turns=50, budget=Budget({"model_calls": Limit(3)})))
+    assert result.status == "budget_exhausted"
+    assert len(CALLS_MADE) == 3  # the 4th call raised inside the worker thread
+
+
+class SealingMethod(MethodBase):
+    async def step(self, ctx):
+        with pytest.raises(PermissionError):
+            ctx.usage({"x": 1}, sealed=True)
+        return Commit([Candidate({"v": ctx.put_json(1)})])
+
+
+class LeakyY:
+    async def evaluate(self, cand, ctx):
+        with pytest.raises(PermissionError):
+            ctx.usage({"x": 1}, sealed=False)
+        ctx.usage({"judge_tokens": 1})  # default: sealed in a Y context
+        return EvaluationRecord(metrics={"s": 1.0})
+
+
+async def test_sealing_rules(tmp_path: Path):
+    exp = Experiment(tmp_path)
+    defn = LayerDefinition(
+        name="seal",
+        targets={"v": 0},
+        method=SealingMethod,
+        y={"y": LeakyY()},
+        objective_y=primary_metric("s"),
+    )
+    result = await exp.run(defn)
+    assert result.status == "completed"
+    judge = [
+        e for e in exp.store.events() if e["type"] == "usage" and "judge_tokens" in e["amounts"]
+    ]
+    assert judge and judge[0]["sealed"] is True
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):  # noqa: N802
+        length = int(self.headers["Content-Length"])
+        json.loads(self.rfile.read(length))
+        time.sleep(0.05)
+        body = json.dumps(
+            {
+                "choices": [
+                    {"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 1},
+            }
+        ).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class ManyAgents(MethodBase):
+    async def step(self, ctx):
+        model = ctx.sync_model()
+        await asyncio.gather(*(asyncio.to_thread(agent_loop, model, 3) for _ in range(40)))
+        return Commit([Candidate({"v": ctx.put_json(1)})])
+
+
+async def test_many_threaded_sessions_do_not_deadlock(tmp_path: Path):
+    server_cls = type("Server", (http.server.ThreadingHTTPServer,), {"request_queue_size": 256})
+    server = server_cls(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        provider = OpenAIProvider(
+            model="m",
+            base_url=f"http://127.0.0.1:{server.server_port}",
+            api_key="k",
+            max_attempts=1,
+        )
+        exp = Experiment(tmp_path, models={"default": provider})
+        defn = LayerDefinition(name="many", targets={"v": 0}, method=ManyAgents)
+        result = await asyncio.wait_for(exp.run(defn), timeout=60)
+        assert result.status == "completed"
+        assert result.cost["model_calls"] == 120
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_sync_model_refuses_event_loop_thread(tmp_path: Path):
+    class Bad(MethodBase):
+        async def step(self, ctx):
+            ctx.sync_model().chat([{"role": "user", "content": "x"}])
+            return Commit([])
+
+    exp = Experiment(tmp_path, models=fake_models())
+    result = asyncio.run(exp.run(LayerDefinition(name="bad", targets={"v": 0}, method=Bad)))
+    assert result.status == "failed" and "SyncModel blocks" in (result.error or "")
+
+
+def test_budget_exceeded_is_exported():
+    assert issubclass(BudgetExceeded, Exception)
+
+
+async def test_retries_are_counted_in_usage_events(tmp_path: Path):
+    calls = {"n": 0}
+
+    class Flaky(_Handler):
+        def do_POST(self):  # noqa: N802
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(429)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            super().do_POST()
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Flaky)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        provider = OpenAIProvider(
+            model="m",
+            base_url=f"http://127.0.0.1:{server.server_port}",
+            api_key="k",
+            max_backoff_s=0.01,
+        )
+
+        class One(MethodBase):
+            async def step(self, ctx):
+                await ctx.chat([{"role": "user", "content": "x" * 100}])
+                return Commit([])
+
+        exp = Experiment(tmp_path, models={"default": provider})
+        result = await exp.run(LayerDefinition(name="retry", targets={"v": 0}, method=One))
+        assert result.status == "completed"
+        usage = [e for e in exp.store.events() if e["type"] == "usage" and "attempts" in e]
+        assert usage[0]["attempts"] == 3 and usage[0]["retry_wait_s"] > 0
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _sse(chunks: list[dict], pause: float = 0.0):
+    class Stream(_Handler):
+        def do_POST(self):  # noqa: N802
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for c in chunks:
+                if pause:
+                    time.sleep(pause)
+                self.wfile.write(f"data: {json.dumps(c)}\n\n".encode())
+                self.wfile.flush()
+            self.wfile.write(b"data: [DONE]\n\n")
+
+    return Stream
+
+
+def _serve(handler):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+STREAM = [
+    {"choices": [{"delta": {"role": "assistant", "reasoning_content": "think "}}]},
+    {"choices": [{"delta": {"content": "Hello, "}}]},
+    {"choices": [{"delta": {"content": "world"}}]},
+    {
+        "choices": [
+            {
+                "delta": {
+                    "tool_calls": [
+                        {
+                            "index": 0,
+                            "id": "c1",
+                            "function": {"name": "bash", "arguments": '{"comm'},
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    {
+        "choices": [
+            {"delta": {"tool_calls": [{"index": 0, "function": {"arguments": 'and": "ls"}'}}]}}
+        ]
+    },
+    {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]},
+    {"choices": [], "usage": {"prompt_tokens": 12, "completion_tokens": 7}},
+]
+
+
+async def test_streaming_response_is_assembled():
+    server = _serve(_sse(STREAM))
+    try:
+        p = OpenAIProvider(
+            model="m", base_url=f"http://127.0.0.1:{server.server_port}", api_key="k"
+        )
+        r = await p.chat([{"role": "user", "content": "hi"}])
+        assert r.content == "Hello, world"
+        assert r.message["reasoning_content"] == "think "
+        assert r.tool_calls == [
+            {
+                "id": "c1",
+                "type": "function",
+                "function": {"name": "bash", "arguments": '{"command": "ls"}'},
+            }
+        ]
+        assert r.finish_reason == "tool_calls"
+        assert r.usage["input_tokens"] == 12 and r.usage["output_tokens"] == 7
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+async def test_silent_request_is_abandoned_after_idle_timeout_and_retried():
+    calls = {"n": 0}
+    ok = _sse(STREAM)
+
+    class HangOnce(ok):
+        def do_POST(self):  # noqa: N802
+            calls["n"] += 1
+            if calls["n"] == 1:
+                self.rfile.read(int(self.headers["Content-Length"]))
+                time.sleep(3)  # hung: no bytes at all
+                return
+            super().do_POST()
+
+    server = _serve(HangOnce)
+    try:
+        p = OpenAIProvider(
+            model="m",
+            base_url=f"http://127.0.0.1:{server.server_port}",
+            api_key="k",
+            first_byte_timeout_s=0.5,  # silent before the first byte
+            idle_timeout_s=0.5,
+            max_backoff_s=0.01,
+        )
+        started = time.monotonic()
+        r = await p.chat([{"role": "user", "content": "hi"}])
+        assert time.monotonic() - started < 2.5  # did not wait for the hung request
+        assert r.attempts == 2 and 0.4 < r.failed_s < 2.0 and len(r.errors) == 1
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+async def test_slow_but_streaming_generation_is_not_cut_off():
+    server = _serve(_sse(STREAM, pause=0.3))  # ~2s in total, never silent for 0.5s
+    try:
+        p = OpenAIProvider(
+            model="m",
+            base_url=f"http://127.0.0.1:{server.server_port}",
+            api_key="k",
+            idle_timeout_s=0.5,
+        )
+        r = await p.chat([{"role": "user", "content": "hi"}])
+        assert r.attempts == 1 and r.content == "Hello, world"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+async def test_slow_first_byte_is_allowed_but_mid_stream_silence_is_not():
+    calls = {"n": 0}
+
+    class SlowStartThenStall(_Handler):
+        def do_POST(self):  # noqa: N802
+            calls["n"] += 1
+            self.rfile.read(int(self.headers["Content-Length"]))
+            time.sleep(1.0)  # queue + prefill: slower than the idle timeout
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(f"data: {json.dumps(STREAM[1])}\n\n".encode())
+            self.wfile.flush()
+            if calls["n"] == 1:
+                time.sleep(2.0)  # then goes silent mid-stream: must be abandoned
+                return
+            for c in STREAM[2:]:
+                self.wfile.write(f"data: {json.dumps(c)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+
+    server = _serve(SlowStartThenStall)
+    try:
+        p = OpenAIProvider(
+            model="m",
+            base_url=f"http://127.0.0.1:{server.server_port}",
+            api_key="k",
+            first_byte_timeout_s=3.0,
+            idle_timeout_s=0.5,
+            max_backoff_s=0.01,
+        )
+        r = await p.chat([{"role": "user", "content": "hi"}])
+        # attempt 1: slow first byte accepted, then stalled -> abandoned; attempt 2 completes
+        assert r.attempts == 2 and r.content == "Hello, world"
+        assert len(r.errors) == 1 and 1.0 < r.failed_s < 2.5
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_broken_stream_is_retried():
+    """A connection dropped mid-stream (http.client.IncompleteRead) is a retryable failure."""
+    calls = {"n": 0}
+    good = _sse([{"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]}])
+
+    class Broken(good):  # type: ignore[valid-type,misc]
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):  # noqa: N802
+            calls["n"] += 1
+            if calls["n"] > 1:
+                self.protocol_version = "HTTP/1.0"
+                return super().do_POST()
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self.wfile.write(b'400\r\ndata: {"choices"')  # promises 1024 bytes, sends a few
+            self.wfile.flush()
+            self.close_connection = True
+
+    server = _serve(Broken)
+    try:
+        provider = OpenAIProvider(
+            model="m",
+            base_url=f"http://127.0.0.1:{server.server_port}",
+            api_key="k",
+            max_backoff_s=0.01,
+        )
+        res = provider._chat([{"role": "user", "content": "x"}], {})
+        assert res.message["content"] == "ok" and res.attempts == 2
+        assert "IncompleteRead" in res.errors[0]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_from_env_prefix_selects_another_endpoint(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "http://primary/v1")
+    monkeypatch.setenv("LLM_API_KEY", "k1")
+    monkeypatch.setenv("BACKUP_LLM_BASE_URL", "http://backup/v1/")
+    monkeypatch.setenv("BACKUP_LLM_API_KEY", "k2")
+    assert OpenAIProvider.from_env("m").base_url == "http://primary/v1"
+    backup = OpenAIProvider.from_env("m", prefix="BACKUP_")
+    assert backup.base_url == "http://backup/v1" and backup.api_key == "k2"

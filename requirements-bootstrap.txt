@@ -1,0 +1,2 @@
+# Optional repository-local bootstrap when Python >=3.12 / uv is unavailable.
+uv==0.8.22
