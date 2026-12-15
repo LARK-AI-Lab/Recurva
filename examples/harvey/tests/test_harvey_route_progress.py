@@ -99,6 +99,7 @@ def test_partial_retry_cannot_grade_a_single_domain(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("subdir", [None, "custom-grades"])
 def test_selected_coordinator_forwards_flag_with_existing_seals(tmp_path, monkeypatch, subdir):
+    monkeypatch.setattr(run_test100, "validate_run_specs", lambda *args: None)
     specs, out = tmp_path / "specs", tmp_path / "run"
     specs.mkdir()
     (specs / "manifest.json").write_text(json.dumps({"areas": {"a": 1, "b": 1}}))

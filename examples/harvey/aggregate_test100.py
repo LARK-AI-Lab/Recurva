@@ -33,13 +33,13 @@ def _read_json(path, expected_sha=None):
     return json.loads(data)
 
 
-def _fixed_plan(project, specs):
+def registered_order(project, seed):
+    """Verify the same split and task order before preparing, running or grading."""
     locks = project / "downstreams/tasks/docs/harvey-harness2"
     split = _read_json(locks / "split.lock.json", SPLIT_SHA256)
     registered = _read_json(locks / "stream-orders.json", ORDERS_SHA256)
-    manifest = _read_json(specs / "manifest.json")
-    orders = [order for order in registered["orders"] if order["seed"] == manifest["seed"]]
-    if len(orders) != 1 or type(manifest["seed"]) is not int:
+    orders = [order for order in registered["orders"] if order["seed"] == seed]
+    if len(orders) != 1 or type(seed) is not int:
         raise ValueError("Expected one registered test order in the run manifest")
     order = orders[0]
     test, dev = set(split["test"]), set(split["dev"])
@@ -55,7 +55,17 @@ def _fixed_plan(project, specs):
         or set(order_ids) != test
         or len(by_area) != 24
         or by_area != order["within_domain_order"]
-        or manifest["split"] != "test"
+    ):
+        raise ValueError("Expected the fixed 100 test tasks across 24 areas")
+    return order
+
+
+def _fixed_plan(project, specs):
+    manifest = _read_json(specs / "manifest.json")
+    order = registered_order(project, manifest["seed"])
+    by_area = order["within_domain_order"]
+    if (
+        manifest["split"] != "test"
         or manifest["total_tasks"] != 100
         or manifest["areas"] != {area: len(tasks) for area, tasks in by_area.items()}
     ):
@@ -63,10 +73,10 @@ def _fixed_plan(project, specs):
     return order, by_area
 
 
-def _comparison_models(specs, cohorts, by_area):
+def _comparison_models(specs, areas, by_area):
     shared_settings = None
     models = {}
-    for area, area_root in cohorts.items():
+    for area in areas:
         tasks = by_area[area]
         for arm in ARMS:
             spec = _read_json(specs / area / f"{area}-{arm}.spec.json")
@@ -87,15 +97,35 @@ def _comparison_models(specs, cohorts, by_area):
                     for role in ("solver", "improver", "judge")
                 }
             shared_settings = settings
-            online = area_root / arm
-            if not (store_path(online) / "objects").is_dir():
-                raise ValueError(f"Expected a sealed online store for {area}/{arm}")
     return models
 
 
-def _read_seals(specs, cohorts, by_area):
+def validate_run_specs(project, specs, areas):
+    """Check online inputs before any arm has a store or dispatches work."""
+    _, by_area = _fixed_plan(project, specs)
+    _comparison_models(specs, areas, by_area)
+
+
+def _read_seals(specs, cohorts, by_area, *, allow_mixed_versions=False):
     models = _comparison_models(specs, cohorts, by_area)
-    return collect(specs, cohorts), models
+    for area, area_root in cohorts.items():
+        for arm in ARMS:
+            online = area_root / arm
+            if not (store_path(online) / "objects").is_dir():
+                raise ValueError(f"Expected a sealed online store for {area}/{arm}")
+    if allow_mixed_versions:
+        entries, versions = collect_with_versions(specs, cohorts)
+        return entries, models, versions
+    return collect(specs, cohorts), models, None
+
+
+def read_full_seals(project, specs, cohorts):
+    """Require the same comparison inputs for full grading and final reporting."""
+    order, by_area = _fixed_plan(project, specs)
+    if cohorts.keys() != by_area.keys():
+        raise ValueError("All declared test domains must seal before grading")
+    entries, models, _ = _read_seals(specs, cohorts, by_area)
+    return entries, models, order
 
 
 def read_selected_seals(project, specs, cohorts, *, allow_mixed_versions=False):
@@ -103,11 +133,7 @@ def read_selected_seals(project, specs, cohorts, *, allow_mixed_versions=False):
     _, by_area = _fixed_plan(project, specs)
     if not cohorts or not cohorts.keys() < by_area.keys():
         raise ValueError("--grade-selected requires a proper subset of registered test domains")
-    models = _comparison_models(specs, cohorts, by_area)
-    if allow_mixed_versions:
-        entries, versions = collect_with_versions(specs, cohorts)
-        return entries, models, versions
-    return collect(specs, cohorts), models, None
+    return _read_seals(specs, cohorts, by_area, allow_mixed_versions=allow_mixed_versions)
 
 
 def _index(entries):
@@ -273,16 +299,16 @@ def aggregate(project, root, specs=None, grades=None):
     """Read the registered specs, terminal online runs, and detached grade rows."""
     specs = specs if specs is not None else root / "specs"
     grades = grades if grades is not None else root / "graded"
-    order, by_area = _fixed_plan(project, specs)
-    cohorts = {area: root / area for area in sorted(by_area)}
-    sealed, models = _read_seals(specs, cohorts, by_area)
+    areas = _read_json(specs / "manifest.json")["areas"]
+    cohorts = {area: root / area for area in sorted(areas)}
+    sealed, models, order = read_full_seals(project, specs, cohorts)
     if _index(_read_json(grades / "inputs.json")) != _index(sealed):
         raise ValueError("Detached grader inputs differ from the sealed 100-task comparison")
     results_path = grades / "results.json"
     results = _read_json(results_path) if results_path.exists() else []
     report = summarize(order, sealed, results)
     report["models"] = models
-    report["telemetry"] = telemetry(root, sorted(by_area), grading=grades)
+    report["telemetry"] = telemetry(root, sorted(cohorts), grading=grades)
     return report
 
 

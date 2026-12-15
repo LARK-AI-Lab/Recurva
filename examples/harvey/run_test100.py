@@ -12,6 +12,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+from examples.harvey.aggregate_test100 import validate_run_specs
 from examples.harvey.paths import store_path
 
 
@@ -119,6 +120,7 @@ def main():
     if args.grade_selected and args.graded_subdir == "graded":
         p.error("--grade-selected requires a separate output directory")
 
+    validate_run_specs(project, specs, areas)
     cfg1 = dotenv_values(args.primary_env)
     cfg2 = dotenv_values(args.second_env)
     key1 = cfg1["OPENAI_API_KEY"].strip()

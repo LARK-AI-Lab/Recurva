@@ -45,14 +45,17 @@ Execution and grading incur model usage costs.
   --project "$PROJECT" --run "$RUN" --output "$REPORT"
 ```
 
-The coordinator skips sealed arms and resumes interrupted arms with intact
-logs. Investigate terminal failures before starting a new run; a missing
-usage report does not imply that a request was free.
+Preparation, execution and grading check the pinned split and task order.
+The coordinator skips sealed arms. Resume interrupted arms only with intact
+logs and unchanged execution settings and source hashes. Otherwise start a
+new run. A missing usage report does not imply that a request was free.
 
 - The default grader waits for all areas and writes to `$RUN/graded`.
+  Full comparisons require matching execution identities.
 - For a proper subset, use `--areas AREA ... --grade-selected`. Results go
   to `$RUN/graded-selected`; use `--graded-subdir` for a fresh output directory.
-  These results cannot substitute for the full comparison.
+  For historical runs, `--allow-mixed-versions` requires a shared recorded
+  execution version in each pair. Subset results cannot replace the full comparison.
 - With `--skip-grade`, run `examples.harvey.grade_pilot` separately with
   `--provider-quota`, the original `--project` and `--specs`, a fresh `--output`
   and one `--cohort AREA=PATH` per area. Pass `--grade-selected` for a subset.

@@ -5,12 +5,46 @@ from dataclasses import asdict
 
 import pytest
 
-from examples.harvey import team_experiment
+from examples.harvey import run_with_key, team_experiment
 from examples.harvey.online.data import ActorTask
 from examples.harvey.online.planner import StreamConfig, digest
 from examples.harvey.online.protocol import parse_experience
 from examples.harvey.team_experiment import HarveyExperiment
 from recurva import Experiment
+
+
+@pytest.mark.asyncio
+async def test_key_runner_rejects_source_change_before_redispatch(tmp_path, monkeypatch):
+    ids = ("finance/first",)
+    h0 = {"system_prompt.md": "inspect source"}
+    cfg = StreamConfig("base", ids, digest("data"), digest(h0), digest("source"), digest(ids))
+    task = ActorTask(ids[0], "fixture", ids[0], "Read the file", ("out.txt",), tmp_path, ())
+    spec = tmp_path / "spec.json"
+    backend = {
+        "credentials": {"base_url_env": "TEST_BASE", "api_key_env": "TEST_KEY"},
+        "limits": {"max_request_bytes": 10000, "request_timeout_seconds": 10},
+        "solver_model": "solver",
+        "improver_model": "improver",
+    }
+    spec.write_text(json.dumps({"stream": asdict(cfg), "h0": h0, "backend": backend}))
+    monkeypatch.setenv("TEST_BASE", "https://fixture.invalid")
+    monkeypatch.setenv("TEST_KEY", "fixture")
+    monkeypatch.setattr(run_with_key, "actor_tasks", lambda *args: {task.task_id: task})
+    monkeypatch.setattr(run_with_key, "LabExecutor", lambda *args, **kwargs: None)
+    source = {"worker.py": "v1"}
+    monkeypatch.setattr(run_with_key, "source_hashes", lambda _: source)
+
+    def stop_before_dispatch(*args, **kwargs):
+        raise RuntimeError("dispatch boundary")
+
+    monkeypatch.setattr(team_experiment, "Experiment", stop_before_dispatch)
+    root = tmp_path / "run"
+    with pytest.raises(RuntimeError, match="dispatch boundary"):
+        await run_with_key.run(tmp_path, spec, root, context_profile="legacy")
+    source["worker.py"] = "v2"
+    with pytest.raises(ValueError, match="Immutable evidence changed"):
+        await run_with_key.run(tmp_path, spec, root, resume=True, context_profile="legacy")
+    assert not (root / "transport-resumes.jsonl").exists()
 
 
 @pytest.mark.asyncio

@@ -145,6 +145,12 @@ def _collect(specs, cohorts, arms, *, allow_reused_base=False, check_versions=Fa
             if decl["config"] != spec["stream"] or decl["execution"]["spec_digest"] != digest(spec):
                 raise ValueError("Sealed cohort differs from its fixed spec")
             identity = decl["execution"]
+            # Historical runs can have identical declarations despite a source change on resume.
+            changes = root / "transport-resumes.jsonl"
+            if not check_versions and changes.is_file() and changes.read_bytes().strip():
+                raise ValueError(
+                    f"Harvey comparison arms used different execution settings on resume: {root}"
+                )
             if check_versions:
                 key = _compact_settings(identity, spec, root)
             elif allow_reused_base:

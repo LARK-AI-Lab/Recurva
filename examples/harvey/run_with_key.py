@@ -121,18 +121,7 @@ async def run(
                 "request": models["improver"].byte_limit,
             }
     executor = LabExecutor(run_path / "attempts", cfg, package, renderer=renderer)
-    if resume and (run_path / "declaration.json").is_file():
-        prior_decl = json.loads((run_path / "declaration.json").read_text())
-        prior_exec = prior_decl.get("execution", {})
-        resumable_keys = ("operator_sources", "source")
-        changed = {k: identity[k] for k in resumable_keys if prior_exec.get(k) != identity.get(k)}
-        if changed and {k: v for k, v in prior_exec.items() if k not in resumable_keys} == {
-            k: v for k, v in identity.items() if k not in resumable_keys
-        }:
-            with (run_path / "transport-resumes.jsonl").open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(changed, sort_keys=True) + "\n")
-            for k in changed:
-                identity[k] = prior_exec[k]
+    # HarveyExperiment compares this identity with the immutable declaration on resume.
     experiment = HarveyExperiment(
         run_path,
         stream,
