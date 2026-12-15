@@ -12,6 +12,20 @@ be verified.
 .venv/bin/python -m recipes.meta_optimization.recipe --out /tmp/meta
 ```
 
+## Reading the results
+
+At step two, the outer loop tries a larger and a smaller initial step size
+for the inner threshold search. Each score averages accuracy across tasks.
+
+| Setting | Training accuracy (`outer X`) | Held-out accuracy (`outer Y*`) |
+| --- | ---: | ---: |
+| `s2:grow` | 99% | 95% |
+| `s2:shrink` | 96% | 100% |
+
+The ranking reverses on held-out tasks. The search uses only `outer X` to
+propose new settings. At the end, `retain_best` uses `outer Y*` to keep
+`s2:shrink`.
+
 ## The shape
 
 | | |
