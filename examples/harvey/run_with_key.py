@@ -1,4 +1,4 @@
-"""Run a fixed Harvey dev spec on the team's Recurva layers using provider quota."""
+"""Run or resume one Harvey arm using provider quota."""
 
 import argparse
 import asyncio
@@ -19,6 +19,7 @@ from examples.harvey.author_trajectory import (
 )
 from examples.harvey.lab_executor import LabExecutor
 from examples.harvey.online.planner import StreamConfig, digest
+from examples.harvey.paths import task_data_root
 from examples.harvey.run_pilot import source_hashes
 from examples.harvey.team_experiment import HarveyExperiment, actor_tasks
 
@@ -45,7 +46,7 @@ async def run(
     resolved_split = split or spec.get("split", "dev")
     tasks = actor_tasks(
         stream,
-        project / ".runtime/harvey-harness2-data-20261112-001",
+        task_data_root(project),
         project / "downstreams/tasks/docs/harvey-harness2/split.lock.json",
         resolved_split,
     )

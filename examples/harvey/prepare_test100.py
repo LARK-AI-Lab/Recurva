@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from examples.harvey.online.planner import StreamConfig, digest
+from examples.harvey.paths import task_data_root
 from examples.harvey.team_experiment import actor_tasks
 
 
@@ -27,7 +28,7 @@ def build_specs(
         raise ValueError(f"Expected unique order for seed={seed}")
     by_area = matches[0]["within_domain_order"]
     template = json.loads(template_spec.read_text())
-    data_root = project / ".runtime/harvey-harness2-data-20261112-001"
+    data_root = task_data_root(project)
     lock_file = project / "downstreams/tasks/docs/harvey-harness2/split.lock.json"
 
     output_dir.mkdir(parents=True, exist_ok=True)

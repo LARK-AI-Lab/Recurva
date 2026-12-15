@@ -1,4 +1,4 @@
-"""Run a declared Harvey dev arm through Recurva, the pinned LAB actor and the pilot account."""
+"""Run a Harvey development arm against an existing budget ledger."""
 
 import argparse
 import asyncio
@@ -11,8 +11,20 @@ from urllib.parse import urlsplit
 
 from .lab_executor import LabExecutor
 from .online.planner import StreamConfig, digest
+from .paths import task_data_root
 from .pilot_provider import PilotProvider
 from .team_experiment import HarveyExperiment, actor_tasks
+
+MAX_BUDGET_MICRO_YUAN = 500_000_000
+
+
+def _open_ledger(accounting, cfg):
+    budget = cfg["budget_micro_yuan"]
+    if type(budget) is not int or not 0 < budget <= MAX_BUDGET_MICRO_YUAN:
+        raise ValueError(
+            f"budget_micro_yuan must be an integer between 1 and {MAX_BUDGET_MICRO_YUAN}"
+        )
+    return accounting.BudgetLedger(cfg["budget_ledger"], budget, require_existing=True)
 
 
 def accounting_module(package):
@@ -29,6 +41,7 @@ _HARVEY_RUNTIME_FILES = (
     "author_trajectory.py",
     "lab_executor.py",
     "lab_worker.py",
+    "paths.py",
     "pilot_provider.py",
     "run_pilot.py",
     "team_experiment.py",
@@ -65,16 +78,12 @@ async def run(args):
     stream = StreamConfig(**{**spec["stream"], "task_ids": tuple(spec["stream"]["task_ids"])})
     tasks = actor_tasks(
         stream,
-        project / ".runtime/harvey-harness2-data-20261112-001",
+        task_data_root(project),
         project / "downstreams/tasks/docs/harvey-harness2/split.lock.json",
         "dev",
     )
     accounting = accounting_module(package)
-    if cfg["budget_micro_yuan"] != 500_000_000:
-        raise ValueError("Harvey dev pilot requires the shared 500 CNY account")
-    ledger = accounting.BudgetLedger(
-        cfg["budget_ledger"], cfg["budget_micro_yuan"], require_existing=True
-    )
+    ledger = _open_ledger(accounting, cfg)
     creds = cfg["credentials"]
     base = os.environ[creds["base_url_env"]].rstrip("/")
     endpoint = urlsplit(base)

@@ -1,4 +1,4 @@
-"""Export the matched H1 final answers for detached LAB grading."""
+"""Export paired final answers for offline LAB grading."""
 
 import json
 import re

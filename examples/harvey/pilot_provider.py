@@ -51,6 +51,6 @@ class PilotProvider(OpenAIProvider):
             self.ledger.failed(
                 operation, type(error).__name__, {"failed_s": time.monotonic() - started}
             )
-            self.ledger.account_unknown(operation, "Harvey H1 per-attempt conservative accounting")
+            self.ledger.account_unknown(operation, "Harvey per-attempt conservative accounting")
             raise
         return payload

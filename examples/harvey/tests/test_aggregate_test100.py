@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -12,13 +13,6 @@ from examples.harvey.author_trajectory import COMPACT_FORMAT
 from examples.harvey.online.planner import digest
 from recurva.store import Store
 
-ORDERS_PATH = Path("downstreams/tasks/docs/harvey-harness2/stream-orders.json")
-# The Harvey task data lives outside this repository; skip when it is not checked out.
-PROJECT = next(
-    (root for root in Path(__file__).resolve().parents if (root / ORDERS_PATH).is_file()), None
-)
-if PROJECT is None:
-    pytest.skip(f"requires the Harvey task checkout ({ORDERS_PATH})", allow_module_level=True)
 SVG_NS = {"svg": "http://www.w3.org/2000/svg"}
 OLD_VERSION = {
     "source": digest("old-source"),
@@ -42,9 +36,21 @@ def comparison(tmp_path, monkeypatch):
     grades = root / "graded"
     specs.mkdir(parents=True)
     grades.mkdir()
-    source = PROJECT / ORDERS_PATH
-    order = json.loads(source.read_text())["orders"][0]
-    areas = order["within_domain_order"]
+    # Exercise the full registered-plan checks without distributing Harvey tasks.
+    areas = {
+        f"area-{i:02}": [f"area-{i:02}/task-{j}" for j in range(5 if i < 4 else 4)]
+        for i in range(24)
+    }
+    ids = [task for tasks in areas.values() for task in tasks]
+    order = {"seed": 42, "within_domain_order": areas, "order": ids, "order_sha256": digest(ids)}
+    locks = tmp_path / "downstreams/tasks/docs/harvey-harness2"
+    locks.mkdir(parents=True)
+    split = locks / "split.lock.json"
+    orders = locks / "stream-orders.json"
+    _write_json(split, {"test": ids, "dev": [f"dev/{i}" for i in range(24)]})
+    _write_json(orders, {"orders": [order]})
+    monkeypatch.setattr(report, "SPLIT_SHA256", hashlib.sha256(split.read_bytes()).hexdigest())
+    monkeypatch.setattr(report, "ORDERS_SHA256", hashlib.sha256(orders.read_bytes()).hexdigest())
     _write_json(
         specs / "manifest.json",
         {
@@ -148,7 +154,7 @@ def comparison(tmp_path, monkeypatch):
 def _selected_grade_args(root, areas, output):
     args = [
         "--project",
-        str(PROJECT),
+        str(root.parent),
         "--specs",
         str(root / "specs"),
         "--output",
@@ -283,7 +289,7 @@ def test_mixed_pair_requires_recorded_exact_worked_version(comparison, resumes, 
 
     with pytest.raises(ValueError, match=message):
         report.read_selected_seals(
-            PROJECT, root / "specs", {area: root / area}, allow_mixed_versions=True
+            root.parent, root / "specs", {area: root / area}, allow_mixed_versions=True
         )
 
 
@@ -292,9 +298,9 @@ def test_mixed_pair_keeps_model_settings_and_full_comparison_strict(comparison):
     area = next(iter(order["within_domain_order"]))
     _mixed_pair(root, area, [(NEW_VERSION, True)])
     with pytest.raises(ValueError, match="arms used different execution settings"):
-        report.read_selected_seals(PROJECT, root / "specs", {area: root / area})
+        report.read_selected_seals(root.parent, root / "specs", {area: root / area})
     with pytest.raises(ValueError, match="arms used different execution settings"):
-        report.aggregate(PROJECT, root)
+        report.aggregate(root.parent, root)
 
     spec_path = root / "specs" / area / f"{area}-h2-rear-k1.spec.json"
     spec = json.loads(spec_path.read_text())
@@ -306,7 +312,7 @@ def test_mixed_pair_keeps_model_settings_and_full_comparison_strict(comparison):
     _write_json(path, declaration)
     with pytest.raises(ValueError, match="Spec uses different comparison settings"):
         report.read_selected_seals(
-            PROJECT, root / "specs", {area: root / area}, allow_mixed_versions=True
+            root.parent, root / "specs", {area: root / area}, allow_mixed_versions=True
         )
 
 
@@ -316,7 +322,7 @@ def test_run_test100_passes_mixed_flag_only_when_selected(comparison, monkeypatc
     args = [
         "run_test100",
         "--project",
-        str(PROJECT),
+        str(root.parent),
         "--specs",
         str(root / "specs"),
         "--out",
@@ -421,13 +427,13 @@ def test_formal_aggregate_rejects_four_domain_grade_inputs(comparison, tmp_path)
     output.mkdir()
     _write_json(output / "inputs.json", [row for row in entries if row["cohort"] in areas])
     with pytest.raises(ValueError, match="differ from the sealed 100-task comparison"):
-        report.aggregate(PROJECT, root, grades=output)
+        report.aggregate(root.parent, root, grades=output)
 
 
 def test_cli_reports_fixed_task_weighted_pairing_and_both_intervals(comparison, tmp_path):
     root, order, _, _ = comparison
     output = tmp_path / "reports"
-    report.main(["--project", str(PROJECT), "--run", str(root), "--output", str(output)])
+    report.main(["--project", str(root.parent), "--run", str(root), "--output", str(output)])
     data = json.loads((output / "test100-aggregate.json").read_text())
     markdown = (output / "test100-aggregate.md").read_text()
     svg = ElementTree.parse(output / report.FOREST_PLOT)
@@ -541,7 +547,7 @@ def test_rejects_changed_order_even_when_the_spec_digest_is_updated(comparison):
     stream["order_digest"] = digest(stream["task_ids"])
     _write_json(path, spec)
     with pytest.raises(ValueError, match="differs from the registered order"):
-        report.aggregate(PROJECT, root)
+        report.aggregate(root.parent, root)
 
 
 def test_checks_all_online_seals_before_reading_detached_grades(comparison):
@@ -550,7 +556,7 @@ def test_checks_all_online_seals_before_reading_detached_grades(comparison):
     (root / area / "h2-rear-k1/recurva/events.jsonl").unlink()
     (root / "graded/inputs.json").unlink()
     with pytest.raises(ValueError, match="online arm is incomplete"):
-        report.aggregate(PROJECT, root)
+        report.aggregate(root.parent, root)
 
 
 def test_missing_store_is_not_recreated_by_the_aggregate(comparison, tmp_path):
@@ -559,7 +565,7 @@ def test_missing_store_is_not_recreated_by_the_aggregate(comparison, tmp_path):
     objects = root / area / "base/recurva/objects"
     objects.rename(tmp_path / "objects")
     with pytest.raises(ValueError, match="Expected a sealed online store"):
-        report.aggregate(PROJECT, root)
+        report.aggregate(root.parent, root)
     assert not objects.exists()
 
 
