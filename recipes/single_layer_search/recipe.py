@@ -1,8 +1,8 @@
-"""单层搜索：X 引导搜索，Y（留出数据）做验证和保留。
+"""Single-layer search guided by X, with held-out Y for evaluation and retention.
 
     .venv/bin/python -m recipes.single_layer_search.recipe --out /tmp/sls
 
-玩具任务：为一维阈值分类器找阈值。target 是 {"threshold": t}。
+Find the decision threshold of a one-dimensional classifier. The target is {"threshold": t}.
 """
 
 from __future__ import annotations
@@ -28,7 +28,8 @@ TRUE_THRESHOLD = 63.0
 
 
 def make_cases(seed: int, n: int) -> list[tuple[float, bool]]:
-    """# 替换：真实任务的训练 / 留出 case。"""
+    """Generate a reproducible sample of labeled cases."""
+    # Replace with training or held-out cases from your task.
     rng = random.Random(seed)
     cases = []
     for _ in range(n):
@@ -41,11 +42,11 @@ def make_cases(seed: int, n: int) -> list[tuple[float, bool]]:
 
 
 class Accuracy:
-    """Evaluator：在一组 case 上评估候选阈值。X 和 Y 用同一个类、不同的数据。"""
+    """Score a threshold on one split. X and Y use separate sets of cases."""
 
     def __init__(self, cases: list[tuple[float, bool]], *, per_case: bool) -> None:
         self.cases = cases
-        self.per_case = per_case  # X 给出逐 case 反馈；Y 只给一个数
+        self.per_case = per_case  # Only X reports individual errors.
 
     async def evaluate(self, cand, ctx):
         t = float(ctx.read_json(cand.targets["policy"])["threshold"])
@@ -60,9 +61,9 @@ class Accuracy:
 
 
 class CoordinateSearch(MethodBase):
-    """Method：围绕目前 X 最好的阈值做搜索，步长逐步缩小。
+    """Search around the best threshold on X, shrinking the step size each round.
 
-    第 1 步同时提交 base，这样 Y 上就有了基线可以比较。
+    Submit the starting threshold at step one to establish a baseline on Y.
     """
 
     def __init__(self) -> None:
@@ -75,7 +76,7 @@ class CoordinateSearch(MethodBase):
         self.step_size = float(state["step_size"])
 
     async def step(self, ctx):
-        views = ctx.feedback.views()  # 只有 X；Method 看不到 Y
+        views = ctx.feedback.views()  # Only X is visible here.
         if views:
             by_id = {c.id: c for c in ctx.candidates()}
             best = max(views, key=lambda v: v.payload["train"]["metrics"]["accuracy"])
@@ -86,8 +87,8 @@ class CoordinateSearch(MethodBase):
         proposals = [("lower", center - self.step_size), ("upper", center + self.step_size)]
         if not views:
             proposals.insert(0, ("center", center))  # the base, as a Y baseline
-        ctx.metric("search/step_size", self.step_size)  # DIY 指标：搜索步长的变化
-        # 候选名用稳定的角色（center / lower / upper），各自连成一条曲线；具体取值放 metadata
+        ctx.metric("search/step_size", self.step_size)  # Track step size.
+        # Use stable names for the curves and put threshold values in metadata.
         return Commit(
             [
                 Candidate(
@@ -108,7 +109,7 @@ def definitions(steps: int = 6) -> LayerDefinition:
         y={"heldout": Accuracy(make_cases(2, 60), per_case=False)},
         objective_x=primary_metric("accuracy"),
         objective_y=primary_metric("accuracy"),
-        retention=retain_best,  # 按 Y 保留最好的候选（开发者可见，Method 不可见）
+        retention=retain_best,  # Compare Y scores outside the method.
         controls=Controls(max_steps=steps),
     )
 

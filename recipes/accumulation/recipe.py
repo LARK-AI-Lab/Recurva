@@ -1,9 +1,9 @@
-"""累积：外层沿着任务流积累经验（library），内层在每个实例上做测试时适配。
+"""Accumulate lessons across tasks while adapting to each instance at test time.
 
     .venv/bin/python -m recipes.accumulation.recipe --out /tmp/acc
 
-这是 Harness² 外层的骨架。外层没有 Y：它不比较候选，也不证明 library 让内层
-变得更好，所以外层的输出属于 unverified。
+This follows the outer loop of Harness². With no outer Y or candidate comparison,
+the effect of the library on the inner loop remains unverified.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from recurva import (
     retain_none,
 )
 
-# 替换：真实任务流（同一领域的一串 benchmark case），按顺序处理
+# Replace with an ordered stream of benchmark tasks from one domain.
 STREAM = {
     "t1": [5, 1, 4, 2, 3],
     "t2": [9, 3, 7, 1, 8, 2, 6, 4, 5, 0],
@@ -48,7 +48,7 @@ def inversions(values: list[int]) -> int:
 
 
 # ---------------------------------------------------------------------------
-# 内层：单实例的测试时适配，读取 library 作为参考
+# Inner loop. Adapt to one instance using the library for reference.
 
 
 class Solve:
@@ -73,7 +73,7 @@ class Grade:
 
 
 class AdaptWithLibrary(MethodBase):
-    """Step 1：参考 library 选起点；Step 2：变体；Step 3：采纳并写出经验。"""
+    """Use prior lessons to pick a starting point, try variants, then adopt one and log a lesson."""
 
     async def step(self, ctx):
         instance = STREAM[ctx.params["task"]]
@@ -85,7 +85,7 @@ class AdaptWithLibrary(MethodBase):
             return int(ctx.read_json(cands[cid].targets["strategy"])["passes"])
 
         if ctx.step == 1:
-            # 参考材料，不是答案：经验说"轮数 ≈ 长度 - 1"，就从那里开始
+            # Estimate the starting pass count from the first lesson and the input length.
             hint = next((les["passes_per_item"] for les in library["lessons"]), None)
             start = max(1, round(hint * len(instance))) if hint else 1
             return Commit([Candidate({"strategy": ctx.put_json({"passes": start})}, name="base")])
@@ -108,7 +108,7 @@ class AdaptWithLibrary(MethodBase):
         ctx.outputs.update(
             {
                 "adopted": cands[adopted].name,
-                # 反思：从证据里提炼一条可迁移的经验（Harness² 的 EXPERIENCE.md）
+                # Distill a reusable lesson from the evidence, as in Harness² EXPERIENCE.md.
                 "lesson": {
                     "cue": "sorting by adjacent swaps",
                     "passes_per_item": round(n / len(instance), 3),
@@ -125,7 +125,7 @@ def task_layer() -> LayerDefinition:
         method=AdaptWithLibrary,
         execute=Solve(),
         x={"evidence": Evidence()},
-        y={"grade": Grade()},  # 内层 Y：同一实例的评分，封存
+        y={"grade": Grade()},  # Sealed score on the same instance.
         objective_y=primary_metric("grade"),
         retention=retain_none,
         controls=Controls(max_steps=3),
@@ -134,11 +134,11 @@ def task_layer() -> LayerDefinition:
 
 
 # ---------------------------------------------------------------------------
-# 外层：沿任务流积累 library，没有 Y
+# Outer loop. Accumulate lessons without an outer Y suite.
 
 
 class Episode:
-    """外层的受信任 Evaluator：用这个 library 在下一个任务上跑一次内层。"""
+    """Trusted evaluator that runs the inner loop on the next task with this library."""
 
     async def evaluate(self, cand, ctx):
         task = cand.metadata["task"]
@@ -153,7 +153,7 @@ class Episode:
 
 
 class Accumulate(MethodBase):
-    """外层 Method：把每个已完成任务的经验并入 library，再为下一个任务提交。"""
+    """Merge lessons from completed tasks and submit the library for the next task."""
 
     async def step(self, ctx):
         library = dict(ctx.read_json(ctx.targets.base("library")))
@@ -163,10 +163,10 @@ class Accumulate(MethodBase):
             if lesson:
                 lessons.append(lesson)
         task = list(STREAM)[ctx.step - 1]
-        ctx.metric("library/lessons", len(lessons))  # DIY 指标：library 的规模
+        ctx.metric("library/lessons", len(lessons))  # Track library size.
         snap = ctx.put_json({"lessons": lessons})
         ctx.outputs["library"] = snap
-        # 名字保持为 "library"（每步唯一的候选，也是 main），任务 id 放 metadata
+        # Keep the main candidate name stable and store the task ID in metadata.
         return Commit([Candidate({"library": snap}, name="library", metadata={"task": task})])
 
 
@@ -177,12 +177,12 @@ def definitions() -> LayerDefinition:
         targets={"library": {"lessons": []}},
         method=Accumulate,
         x={"episode": Episode()},
-        # 没有 y：外层的输出属于 unverified
+        # Without Y, the effect of the library remains unverified.
         controls=Controls(max_steps=len(STREAM), eval_concurrency=1),
         inner={
             "task": InnerLayer(
                 task_layer(),
-                # 外层只看内层的产出和成本，看不到内层的 Y
+                # The parent can see status, outputs and cost. Child Y stays sealed.
                 NestingPolicy(observe=frozenset({"status", "outputs", "cost"})),
             )
         },

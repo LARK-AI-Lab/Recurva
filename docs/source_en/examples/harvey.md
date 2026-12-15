@@ -1,17 +1,17 @@
 # Harvey LAB
 
 A second real experiment: score-blind two-level Harness² on the **Harvey Legal
-Agent Benchmark**, with a paired base-versus-improved comparison across 24 legal
-domains.
+Agent Benchmark**, with a paired base-versus-improved comparison across 24 practice
+areas.
 
-Source: `examples/harvey/`. Its README and `TEST100.md` (Chinese) are the
-operational account.
+See `examples/harvey/README.md` for setup and commands, and
+`examples/harvey/TEST100.md` for run notes and recovery procedures.
 
 ## Shape
 
 | | |
 |---|---|
-| **outer** `harvey-stream` | one legal domain, tasks in fixed order; carries state and a per-domain experience library forward |
+| **outer** `harvey-stream` | one practice area, tasks in fixed order; carries state and a per-area experience library forward |
 | **inner** `harvey-task` | `base` arm: one step, always the initial harness. `h2-rear-k1` arm: up to three steps — base, parallel invariant/domain proposals, then aggregate |
 | **execution** | each stage runs the pinned external Harvey LAB agent inside a Podman container; the editable surface is `system_prompt.md` and `skills/**` |
 | **scoring** | entirely offline, after the run; the online run is score-blind (`y={}`, `retain_none`) |

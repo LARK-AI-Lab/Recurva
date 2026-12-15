@@ -1,51 +1,100 @@
-# Harvey LAB 固定 100 题
+# Harvey LAB fixed 100-task evaluation
 
-本轮按 seed 42 的固定顺序，每个法律领域从空经验库开始。共有 24 个领域，领域之间可并行，同领域内按固定顺序作答。Base 和 Harness² k=1 分别交 100 份结果，DeepSeek-V4.1-Flash-1017 作答，GLM-5.3 改 harness。两臂在全部领域封存后，由 Kimi-K3 离线评分。
+The run used seed 42 to fix the task order. Each of the 24 practice areas started
+with an empty experience library. Practice areas could run in parallel, with tasks
+processed sequentially within each area. Base and Harness² (`k=1`) each had
+100 submissions scheduled. DeepSeek-V4.1-Flash-1017 answered tasks and GLM-5.3
+edited the harness. Offline grading by Kimi-K3 was scheduled after both arms
+had sealed every area.
 
-## 2026 年 12 月 2 日阶段结果
+## Interim results on December 2, 2026
 
-**已评分的开发集单题。** 在融资条款审阅题 `banking-finance/identify-term-sheet-issues` 上，Base 和 Harness² k=1 都交出了答卷。Kimi-K3 分别判定两份答卷通过 29/34 条标准（85.29%），两份都未达到全通过，差值为 0 个百分点。样本量为 1。Base 复用了同题已封存的历史答卷，其执行版本和轨迹格式与这一轮 H2 有差异。附表分别列出各臂记录到的模型用量，共享的 Base 只计一次。
+**Single graded development task.** Both arms submitted answers for
+`banking-finance/identify-term-sheet-issues`. Kimi-K3 awarded each answer
+29 of 34 criteria (85.29%). Neither passed all criteria. The difference was
+0 percentage points on a sample of one. Base reused a sealed submission from
+an earlier run of this task. Its execution version and trajectory format
+differed from those of the Harness² run. The accompanying usage records
+list each arm separately and count the shared Base run once.
 
-**固定 100 题主实验。** 下表取北京时间 14:30 的状态。两臂均以 100 题为目标，有交付物表示父任务已收到文件。两臂全部封存后才进行正式评分。
+**Main evaluation.** The table shows progress at 14:30 Beijing time.
+A deliverable means the parent task received files. Formal grading was
+deferred until both arms had sealed all areas.
 
-| 截至 14:30 | Base | Harness² k=1 |
+| Progress at 14:30 | Base | Harness² (k=1) |
 |---|---:|---:|
-| 父任务已收到结果 | 49 | 2 |
-| 其中有交付物 | 47 | 2 |
-| 已封存领域（共 24 个） | 11 | 0 |
+| Results received by the parent task | 49 | 2 |
+| Results with deliverables | 47 | 2 |
+| Sealed areas out of 24 | 11 | 0 |
 
-14:00 至 14:30 收到 22 次成功模型响应。这些响应附带的重试记录中有 44 次流提前结束、18 次限流。14:27，反垄断第 2 题完成两种候选方案的试做，进入合并阶段。
+Between 14:00 and 14:30, the run received 22 successful model responses.
+Their retry histories recorded 44 premature stream endings and 18 rate limits.
+At 14:27, the second antitrust task finished probing both candidates and
+entered composition.
 
-**经验能否传到下一题。** 实盘中，反垄断首题写出了反思，执行器因目录多了一层而漏读，第 2 题两份提案都没收到这条经验。能源领域首题成功入库 1 条，第 2 题的两份提案都实际读到了它。用修复版 `fed15f1` 离线回放相同材料后，反垄断第 2 题两份提案的输入都包含了首题经验，能源对照的提案输入逐字节一致。回放使用 0 次模型调用，验证范围到提案输入为止。截至 14:30 的实盘数字来自旧版读取逻辑。
+**Lesson transfer.** The first antitrust task produced a reflection, but the
+executor missed it because of an extra directory level. Neither proposal for
+the second task received the lesson. In the energy area, the first task
+added one lesson and both proposals for the second task read it.
 
-本次结果、各角色用量和回放计数 JSON（`results/2026-12-02.json`）保存在对应实验运行目录中，未随代码仓库提交。
+An offline replay with fix `fed15f1` included the first antitrust lesson in
+both proposal inputs for the second task. The energy control inputs were
+byte-for-byte identical. The replay made zero model calls and verified only
+the proposal inputs. The live counts at 14:30 reflect the old reader.
 
-## 恢复与补跑
+The original run directory contains `results/2026-12-02.json` with the results,
+per-role usage, and replay counts. This repository does not include that file.
 
-本次实验使用的实时监督器（`watch_test100.py`）和失败领域恢复工具
-（`prepare_area_recovery.py`、`recover_test100_areas.py`、`recover_base.py`）是针对该次运行的
-一次性运维脚本，未随 v0.1.0 发布；需要时可从 git 历史取回（见 commit `60dc3da` 之后的删除记录）。
+## Resume and recovery
 
-协调器本身保留了断点续跑：对未封存且事件完整的领域，`run_test100` 会跳过已封存的两臂并自动
-`--resume`；已写成终态 failed 的运行不会被原地续跑，需要先定位实际失败点。流尾无 usage 的请求
-可能已经被计费。
+The live monitor (`watch_test100.py`) and recovery utilities
+(`prepare_area_recovery.py`, `recover_test100_areas.py`, and `recover_base.py`)
+were specific to this run. The original project omitted them from v0.1.0.
+See the deletions after commit `60dc3da` in that project's history to recover them.
 
-选中领域两臂都已封存后，可直接运行 `examples.harvey.grade_pilot --grade-selected --provider-quota`，
-传入原始 `--project`、`--specs`、新的 `--output` 和每个选中领域的 `--cohort 领域=目录`。评分器会按照
-固定 100 题清单验证选中领域及其题序，四域报告的分母是这四个领域的 9 道题。
+The `run_test100` coordinator skips sealed arms and automatically passes
+`--resume` for unfinished runs with intact event logs. A run in the terminal
+`failed` state cannot resume in place. Identify the failure first. Requests
+without final usage data may still have incurred charges.
 
-## 新运行的流式用量验证
+Once both arms of each selected area are sealed, use
+`python -m examples.harvey.grade_pilot --grade-selected --provider-quota`.
+Pass the original `--project` and `--specs`, a fresh `--output`, and one
+`--cohort <area>=<directory>` per selected area. The grader checks areas
+and task order against the fixed manifest. The four-area report used the
+nine tasks in those areas as its denominator.
 
-单题融资 smoke 的 H2 在 seq 70 和 82 分别有 2 和 4 次缺用量重试。一次限长 32 token 的独立测试中，网关的 stop 帧 usage 为空，后一帧 choices 为空并返回完整用量。两次历史长调用缺少原始帧，无法据此判定它们是漏写还是途中断流。
+## Validate streaming usage on new runs
 
-新运行可以用 `python -m examples.harvey.run_with_strict_stream` 代替 `run_with_key` 的入口，传相同的 project、spec、run 和 split，使用新目录。它只接受与完成状态一致的独立用量帧，忽略 finish 帧的占位值。已发送请求遇到不确定的流结果会返回 unknown；明确被网关拒绝准入的请求仍可重试。当前正式对照的所有领域继续使用启动时的传输策略。
+In the single-task finance smoke test, Harness² retried twice at sequence 70
+and four times at sequence 82 because usage was missing. In a separate test
+capped at 32 tokens, the gateway returned empty usage in the stop frame,
+then full usage with empty `choices` in the next frame. The raw frames from
+the two earlier long calls were unavailable, so they could not establish
+whether usage was omitted or the stream ended early.
 
-## 生成总报告
+For new runs, use `python -m examples.harvey.run_with_strict_stream` in place
+of `run_with_key`. Use the same project, spec, run, and split arguments with
+a fresh run directory. This entry point accepts only a separate usage frame
+consistent with completion and ignores placeholder values in the finish frame.
+An ambiguous outcome after dispatch returns `unknown`. Explicit gateway
+admission rejections remain retryable. All areas in the original comparison
+kept the transport policy selected at launch.
+
+## Generate the aggregate report
 
 ```bash
 python -m examples.harvey.aggregate_test100 --project "$PROJECT" --run "$RUN" --output "$REPORT"
 ```
 
-`REPORT` 应指向运行目录之外的新目录。也可以把 `--project "$PROJECT" --report-output "$REPORT"` 传给持续监督命令，在配对报告就绪时自动导出。分享 Markdown 时同时提供同目录的 SVG，JSON 可供复算。
+Set `REPORT` to a new directory outside the run directory. The original monitor
+also accepted `--project "$PROJECT" --report-output "$REPORT"` to export the
+paired report as soon as it was ready. Share the Markdown with the SVG files
+from the same directory. Use the JSON to recompute the statistics.
 
-全局 Partial 先计算每题通过的标准占比，再对 100 题等权平均。All-Pass 是所有标准均通过的题目比例。两项都报告配对差值和 bootstrap 区间。首题和后续题的差异也受题目难度、领域组成影响，解读时应同时看经验实际阅读记录。评分器出错会列为待评，已确认的任务失败按零分纳入分母。
+**Partial** averages the fraction of criteria passed per task, weighting all
+100 tasks equally. **All-Pass** is the fraction of tasks that pass every
+criterion. Both metrics include paired differences and bootstrap intervals.
+Task difficulty and area composition can affect comparisons between first
+and subsequent tasks. Check which lessons each task actually read. Grader
+errors remain pending, while confirmed task failures count as zero.

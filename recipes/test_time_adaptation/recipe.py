@@ -1,11 +1,11 @@
-"""测试时适配：在同一个实例上改进，Method 只凭执行证据（X）做选择。
+"""Adapt to one instance using only execution evidence (X) to choose a candidate.
 
     .venv/bin/python -m recipes.test_time_adaptation.recipe --out /tmp/tta
 
-这是 Harness² 内层的骨架。玩具任务：一个固定的乱序列表，target 是
-{"passes": n}（冒泡排序的轮数）。一次执行同时产生：
-  * X：输出列表和执行轨迹（没有分数）
-  * Y：输出与正确答案的吻合度（封存，Method 永远看不到）
+This follows the inner loop of Harness². The task is to sort a fixed list.
+The target {"passes": n} sets the number of bubble sort passes. Each execution yields
+  * X, the output list and execution trace, without a score
+  * Y, agreement with the correct answer, sealed from the method
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from recurva import (
     retain_none,
 )
 
-INSTANCE = [9, 3, 7, 1, 8, 2, 6, 4, 5, 0]  # 替换：真实任务实例（例如一个 benchmark case）
+INSTANCE = [9, 3, 7, 1, 8, 2, 6, 4, 5, 0]  # Replace with a benchmark instance.
 
 
 def bubble(values: list[int], passes: int) -> tuple[list[int], list[str]]:
@@ -42,12 +42,10 @@ def bubble(values: list[int], passes: int) -> tuple[list[int], list[str]]:
 
 
 class Solve:
-    """共享 Executor：执行一次，X 和 Y 各取所需。
-
-    # 替换：真实场景里这里是 agent 在容器中做任务，再由评分器打分。
-    """
+    """Execute each candidate once and share its result across both evaluators."""
 
     async def execute(self, cand, ctx):
+        # Replace with a containerized agent run and a grader for a real task.
         passes = int(ctx.read_json(cand.targets["strategy"])["passes"])
         output, trace = bubble(INSTANCE, passes)
         grade = sum(a == b for a, b in zip(output, sorted(INSTANCE), strict=True)) / len(INSTANCE)
@@ -55,7 +53,7 @@ class Solve:
 
 
 class Evidence:
-    """X：执行证据，不含分数。"""
+    """Expose the execution evidence through X without revealing the grade."""
 
     async def evaluate(self, cand, ctx):
         ex = await ctx.execution()
@@ -65,7 +63,7 @@ class Evidence:
 
 
 class Grade:
-    """Y：同一次执行的评分（封存）。"""
+    """Record the sealed Y score from the same execution."""
 
     async def evaluate(self, cand, ctx):
         ex = await ctx.execution()
@@ -77,9 +75,9 @@ def inversions(values: list[int]) -> int:
 
 
 class AdaptOnInstance(MethodBase):
-    """Method：base → 提出变体 → 只看证据（输出里的逆序对）选出采纳的候选。
+    """Run a baseline, propose variants and select by counting inversions in the output.
 
-    这里的"自我判断"相当于 Harness² 里 LLM 只看交付物做的盲选。
+    This mirrors the score-blind choice an LLM makes from deliverables in Harness².
     """
 
     async def step(self, ctx):
@@ -93,7 +91,7 @@ class AdaptOnInstance(MethodBase):
             return Commit([Candidate({"strategy": ctx.put_json({"passes": 1})}, name="base")])
         if ctx.step == 2:
             base = passes(next(iter(cands)))
-            variants = [("plus1", base + 1), ("times4", base * 4)]  # 稳定的角色名
+            variants = [("plus1", base + 1), ("times4", base * 4)]  # Stable role names.
             return Commit(
                 [
                     Candidate({"strategy": ctx.put_json({"passes": n})}, name=role)
@@ -103,9 +101,9 @@ class AdaptOnInstance(MethodBase):
 
         def self_check(cid: str) -> tuple[int, int]:
             out = views[cid].payload["evidence"]["diagnostics"]["output"]
-            return (inversions(out), passes(cid))  # 更少逆序优先，平局取更便宜的
+            return (inversions(out), passes(cid))  # Break ties by cost.
 
-        for cid in views:  # DIY 指标：Method 自己的判断依据（逆序对数），可以和封存的 Y 对比
+        for cid in views:  # Compare the method's inversion count with Y in the report.
             ctx.metric(f"self_check/{cands[cid].name}/inversions", self_check(cid)[0])
         adopted = min(views, key=self_check)
         ctx.outputs.update({"adopted": adopted, "adopted_name": cands[adopted].name})
@@ -122,7 +120,7 @@ def definitions() -> LayerDefinition:
         x={"evidence": Evidence()},
         y={"grade": Grade()},
         objective_y=primary_metric("grade"),
-        retention=retain_none,  # 选择只由 Method 的判断决定；Y 只作为开发者的 oracle
+        retention=retain_none,  # Only the method chooses. Y is for inspection.
         controls=Controls(max_steps=3),
     )
 

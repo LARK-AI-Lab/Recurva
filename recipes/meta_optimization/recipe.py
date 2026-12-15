@@ -1,14 +1,14 @@
-"""元优化：外层优化"内层怎么改进"，两层都有各自独立的 X 和 Y。
+"""Meta-optimization with separate X and Y suites at each layer.
 
     .venv/bin/python -m recipes.meta_optimization.recipe --out /tmp/meta
 
-内层：在一个任务上做单层搜索（阈值分类），搜索行为由元参数
-      {"initial_step", "decay"} 控制；X = 训练 case，Y = 留出 case。
-外层：搜索元参数。
-      X = 用候选元参数在【训练任务】上跑内层，内层保留结果的 Y 的平均值
-          （边策略授权子层 Y 给外层的受信任 Evaluator）
-      Y = 同一候选在【留出任务】上跑内层的效果，对外层 Method 封存
-      retention = 按外层 Y 保留：验证的是"更好的改进过程"。
+The inner loop tunes a classification threshold using initial_step and decay.
+Its X and Y suites evaluate training and held-out cases within one task.
+
+The outer loop searches over the two hyperparameters. Its trusted evaluator
+can read child Y under the nesting policy. Outer X averages the retained inner
+scores across training tasks. Outer Y measures the same settings on held-out
+tasks and stays sealed from the outer method. Retention compares settings by Y.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from recurva import (
     retain_best,
 )
 
-# 替换：真实任务集合。每个任务有自己的训练 / 留出 case；任务本身也分训练 / 留出。
+# Replace with training and held-out tasks, each with its own split of cases.
 TASKS = {"a": 22.0, "b": 41.0, "c": 58.0, "d": 77.0, "e": 35.0, "f": 66.0}
 TRAIN_TASKS = ["a", "b", "c", "d"]
 HELDOUT_TASKS = ["e", "f"]
@@ -47,7 +47,7 @@ def cases(task: str, split: str, n: int = 50) -> list[tuple[float, bool]]:
 
 
 # ---------------------------------------------------------------------------
-# 内层：单任务搜索（与 single_layer_search 相同的模式，元参数来自外层）
+# Inner loop. Run single-layer search with hyperparameters from the parent.
 
 
 class Accuracy:
@@ -92,26 +92,26 @@ def inner_layer() -> LayerDefinition:
         objective_x=primary_metric("accuracy"),
         objective_y=primary_metric("accuracy"),
         retention=retain_best,
-        controls=Controls(max_steps=3),  # 固定的小预算：元参数决定这 3 步用得好不好
+        controls=Controls(max_steps=3),  # Give each strategy the same three steps.
         params={"initial_step": 10.0, "decay": 0.5},
     )
 
 
 # ---------------------------------------------------------------------------
-# 外层：元参数搜索
+# Outer loop. Search over hyperparameters.
 
 
 def delivered_y(child) -> float:
-    """内层这次改进最终交付的 Y：被保留候选的 Y；没有保留就用 base 的 Y。"""
+    """Return the retained candidate's Y score, falling back to the baseline."""
     oy = child["objective_y"]
     chosen = child["retained"][0] if child["retained"] else next(iter(oy))
     return float(oy[chosen])
 
 
 class InnerProcessQuality:
-    """外层的受信任 Evaluator：用候选元参数在一组任务上各跑一次内层。
+    """Run the inner loop once per task with the candidate hyperparameters.
 
-    外层 X 用训练任务，外层 Y 用留出任务（同一个类，不同的任务集）。
+    Use training tasks for outer X and held-out tasks for outer Y.
     """
 
     def __init__(self, tasks: list[str]) -> None:
@@ -123,7 +123,7 @@ class InnerProcessQuality:
             *(ctx.children.run("inner", params={"task": t, **meta}, label=t) for t in self.tasks)
         )
         per_task = {t: delivered_y(c) for t, c in zip(self.tasks, children, strict=True)}
-        # DIY 指标：各任务上内层效果的离散程度（在 Y 的 Evaluator 里会自动封存）
+        # Track variation across tasks. Metrics from the Y evaluator stay sealed.
         ctx.metric("inner/delivered_y_spread", max(per_task.values()) - min(per_task.values()))
         return EvaluationRecord(
             metrics={"inner_delivered_y": sum(per_task.values()) / len(per_task)},
@@ -132,7 +132,7 @@ class InnerProcessQuality:
 
 
 class MetaSearch(MethodBase):
-    """外层 Method：只看外层 X（训练任务上的内层效果）做搜索。"""
+    """Guide search with outer X, the inner results on training tasks."""
 
     async def step(self, ctx):
         if ctx.step == 1:
@@ -151,7 +151,7 @@ class MetaSearch(MethodBase):
                 (role, m["initial_step"] * f, m["decay"])
                 for role, f in (("shrink", 0.7), ("grow", 1.4))
             ]
-        # 稳定的角色名（g1..g4 / shrink / grow），取值放 metadata
+        # Use stable roles (g1..g4, shrink, grow) and store values in metadata.
         return Commit(
             [
                 Candidate(
@@ -171,7 +171,7 @@ def definitions() -> LayerDefinition:
         targets={"meta": {"initial_step": 10.0, "decay": 0.5}},
         method=MetaSearch,
         x={"train_tasks": InnerProcessQuality(TRAIN_TASKS)},
-        y={"heldout_tasks": InnerProcessQuality(HELDOUT_TASKS)},  # 对外层 Method 封存
+        y={"heldout_tasks": InnerProcessQuality(HELDOUT_TASKS)},  # Sealed from MetaSearch.
         objective_x=primary_metric("inner_delivered_y"),
         objective_y=primary_metric("inner_delivered_y"),
         retention=retain_best,
@@ -179,14 +179,14 @@ def definitions() -> LayerDefinition:
         inner={
             "inner": InnerLayer(
                 inner_layer(),
-                # 子层 Y 授权给外层的受信任 Evaluator；外层 Method 只能看到外层 X
+                # The trusted evaluator reads child Y. The outer method sees only outer X.
                 NestingPolicy(
                     observe=frozenset({"status", "retained", "y", "cost"}),
                     mutate=frozenset({"params"}),
-                    # 每个子层各自的上限。评估一个外层候选要跑一整个内层改进过程，
-                    # 成本是 外层候选数 × 外层步数 × 内层成本，所以边上要设硬限制：
-                    # 超限只取消越界的那个子层，不会拖垮整个实验。
-                    # 真实实验里这里通常是 cost_usd。
+                    # Each candidate needs an inner run for every task.
+                    # Total cost scales with candidates, tasks and cost per run.
+                    # A hard limit here cancels only the child that exceeds it.
+                    # For paid model calls, consider a cost_usd limit.
                     budget=Budget({"evaluations": Limit(40, "hard")}),
                 ),
             )

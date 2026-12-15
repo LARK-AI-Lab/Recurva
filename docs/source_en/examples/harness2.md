@@ -4,8 +4,7 @@ A faithful reproduction of **Harness²** on a real benchmark with a live LLM and
 docker. This is the reference for what a complete two-layer experiment looks
 like on this runtime.
 
-Source: `examples/harness2/`. Its README (Chinese) is the full operational
-account; this page is the orientation.
+See `examples/harness2/README.md` for setup, commands, and a file guide.
 
 ## What Harness² optimizes
 

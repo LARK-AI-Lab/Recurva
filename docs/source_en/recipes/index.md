@@ -52,10 +52,9 @@ child's validation scores.
 
 Every recipe provides `definitions(...) -> LayerDefinition` and a `main()` with
 an `--out` argument. The toy tasks are deterministic. Parts you would replace
-with a real task are marked `# 替换` in the source.
+with a real task are marked `# Replace` in the source.
 
 ```{note}
-The recipe READMEs in the repository are written in Chinese and go deeper than
-these pages, particularly on the X/Y methodology. These pages are the English
-summary; `recipes/README.md` remains the canonical source.
+See `recipes/README.md` for the complete guide to X and Y, including how to
+choose a pattern, interpret held-out scores, and inspect metrics in TensorBoard.
 ```
