@@ -12,7 +12,7 @@ import dataclasses
 
 from examples.harness2 import splits
 from examples.harness2.recipe import Config, _charge_after, definitions
-from recurva import EvaluationRecord, LayerDefinition, primary_metric
+from recurva import EvaluationRecord, LayerDefinition
 
 VAL_SUITE = "val"
 
@@ -22,11 +22,8 @@ class HeldOutY:
 
     def __init__(self, cfg: Config, split: str = "val") -> None:
         self.cfg, self.split = cfg, split
-        self._slots: asyncio.Semaphore | None = None
 
     async def evaluate(self, cand, ctx):
-        if self._slots is None:
-            self._slots = asyncio.Semaphore(self.cfg.docker_slots)
         category = self.cfg.hooks.load_task(ctx.params["task_id"]).category
         tasks = list(splits.load()["by_category"][category][self.split])
         tree = ctx.read_tree_text(cand.targets["harness"])
@@ -35,7 +32,7 @@ class HeldOutY:
             # Everything on the Y side is sealed: the Method never learns its cost either.
             executor = self.cfg.hooks.client(ctx, sealed=True)
             judge = self.cfg.hooks.client(ctx, sealed=True)
-            async with self._slots:  # type: ignore[union-attr]
+            async with self.cfg.slots:
                 ro = await asyncio.to_thread(
                     self.cfg.hooks.execute,
                     self.cfg.hooks.load_task(task_id),
@@ -51,14 +48,11 @@ class HeldOutY:
 
         results = dict(await asyncio.gather(*(one(t) for t in tasks)))
         scored = [v for v in results.values() if v is not None]
-        if not scored:
-            raise RuntimeError(f"no val task could be graded ({len(tasks)} tasks)")
+        metrics = {"graded": float(len(scored)), "tasks": float(len(tasks))}
+        if scored and len(scored) == len(tasks):
+            metrics["reward"] = sum(scored) / len(scored)
         return EvaluationRecord(
-            metrics={
-                "reward": sum(scored) / len(scored),
-                "graded": float(len(scored)),
-                "tasks": float(len(results)),
-            },
+            metrics=metrics,
             cases=[{"task": t, "reward": r} for t, r in results.items()],
         )
 
@@ -69,7 +63,9 @@ def make_definitions(cfg: Config, tasks: list[str]) -> LayerDefinition:
     inner = dataclasses.replace(
         il.definition,
         y={**il.definition.y, VAL_SUITE: HeldOutY(cfg)},
-        objective_y=primary_metric("reward", suite=VAL_SUITE),
+        objective_y=lambda records: (
+            records[VAL_SUITE].metrics.get("reward") if VAL_SUITE in records else None
+        ),
         controls=dataclasses.replace(
             il.definition.controls,
             eval_concurrency=max(4, il.definition.controls.eval_concurrency * 2),

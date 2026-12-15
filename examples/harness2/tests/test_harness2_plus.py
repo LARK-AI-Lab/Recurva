@@ -11,7 +11,7 @@ from examples.harness2.plus.variants import p1, p2
 from examples.harness2.recipe import Config, summary
 from recurva import Experiment, Snapshot
 
-from .test_harness2 import hooks
+from .test_harness2 import fake_execute, hooks
 
 VAL = ["v1", "v2"]
 
@@ -64,13 +64,15 @@ async def test_p2_admits_lessons_only_on_val_gain(tmp_path: Path):
     assert "harnesses/t1/harness/guardrails.md" in lib
 
 
-class _Child(dict):
-    pass
-
-
 def test_p2_admission_rule():
     out = {"adopted": "r/s3/c0", "labels": {"r/s1/c0": "base1", "r/s3/c0": "agg1"}}
-    child = _Child(y={"r/s1/c0": {"val": {"reward": 0.7}}, "r/s3/c0": {"val": {"reward": 0.6}}})
+    complete = {"tasks": 2, "graded": 2}
+    child = {
+        "y": {
+            "r/s1/c0": {"val": {**complete, "reward": 0.7}},
+            "r/s3/c0": {"val": {**complete, "reward": 0.6}},
+        }
+    }
     assert p2.admission(child, out) == {
         "admit": False,
         "reason": "no_gain",
@@ -79,7 +81,55 @@ def test_p2_admission_rule():
     }
     child["y"]["r/s3/c0"]["val"]["reward"] = 0.8
     assert p2.admission(child, out)["admit"]
-    assert p2.admission(_Child(y={}), out)["reason"] == "no_y"  # no evidence: upstream rule
+    child["y"]["r/s3/c0"]["val"]["graded"] = 1
+    assert not p2.admission(child, out)["admit"]
+    without_scores = p2.admission({"y": {}}, out)
+    assert not without_scores["admit"] and without_scores["reason"] == "no_y"
+
+
+async def test_validation_and_stream_rollouts_share_the_docker_limit(tmp_path):
+    import threading
+    import time
+
+    h = hooks()
+    lock = threading.Lock()
+    active = peak = 0
+
+    def tracked(task, tree, **kw):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        try:
+            time.sleep(0.005)
+            return fake_execute(task, tree, **kw)
+        finally:
+            with lock:
+                active -= 1
+
+    h.execute = tracked
+    cfg = Config(tmp_path, docker_slots=1, hooks=h)
+    result = await Experiment(tmp_path / "exp").run(p1.make_definitions(cfg, ["t1"]))
+    assert result.status == "completed" and peak == 1
+
+
+async def test_incomplete_validation_cannot_create_a_gain(tmp_path):
+    h = hooks()
+
+    def execute(task, tree, **kw):
+        ro = fake_execute(task, tree, **kw)
+        if "@" in kw["label"]:
+            scores = [0.9, 0.5] if kw["label"].startswith("base") else [0.8, None]
+            ro.grade.reward = scores[VAL.index(task.task_id)]
+        return ro
+
+    h.execute = execute
+    exp = Experiment(tmp_path / "exp")
+    result = await exp.run(p2.make_definitions(Config(tmp_path, hooks=h), ["t1"]))
+    gate = next(iter(result.x.values()))["episode"].diagnostics["gate"]
+    assert not gate["admit"] and gate["reason"] == "incomplete"
+    assert gate["y_adopted"] is None and gate["y_base"] == 0.7
+    assert "cue t1" not in exp.store.read_tree_text(result.outputs["library"])["INDEX.md"]
 
 
 @pytest.mark.parametrize("variant", ["P1", "P2"])

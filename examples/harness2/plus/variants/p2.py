@@ -26,17 +26,25 @@ def admission(child: Any, outputs: dict[str, Any], suite: str = p1.VAL_SUITE) ->
     adopted = outputs.get("adopted")
     base = next((cid for cid, lb in labels.items() if str(lb).startswith("base")), None)
 
-    def reward(cid: str | None) -> float | None:
-        v = ((y.get(cid) or {}).get(suite) or {}).get("reward") if cid else None
-        return None if v is None else float(v)
-
-    ya, yb = reward(adopted), reward(base)
-    if ya is None or yb is None:
-        # No evidence either way: fall back to the upstream rule (admit), and say so.
-        return {"admit": True, "reason": "no_y", "y_adopted": ya, "y_base": yb}
+    a = y.get(adopted, {}).get(suite, {})
+    b = y.get(base, {}).get(suite, {})
+    ya, yb = a.get("reward"), b.get("reward")
+    # Resumed runs may contain older records with means over partial validation sets.
+    if not a or not b:
+        reason = "no_y"
+    elif (
+        ya is None
+        or yb is None
+        or not a.get("tasks")
+        or a.get("tasks") != b.get("tasks")
+        or any(m.get("graded") != m.get("tasks") for m in (a, b))
+    ):
+        reason = "incomplete"
+    else:
+        reason = "gain" if ya > yb else "no_gain"
     return {
-        "admit": ya > yb,
-        "reason": "gain" if ya > yb else "no_gain",
+        "admit": reason == "gain",
+        "reason": reason,
         "y_adopted": ya,
         "y_base": yb,
     }

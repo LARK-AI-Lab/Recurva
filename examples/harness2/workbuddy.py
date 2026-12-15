@@ -20,6 +20,7 @@ from __future__ import annotations
 import ast
 import concurrent.futures
 import json
+import math
 import os
 import re
 import shutil
@@ -365,9 +366,11 @@ class Grade:
 
 
 def _unit(v: Any) -> float | None:
+    if isinstance(v, bool):
+        return None
     try:
         f = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return f if 0.0 <= f <= 1.0 else None
 
@@ -425,13 +428,36 @@ def grade(
         cfg = (
             json.loads(judge_cfg.output.strip().splitlines()[-1])
             if judge_cfg.exit_code == 0
-            else {}
+            else None
         )
     except (json.JSONDecodeError, IndexError):
+        cfg = None
+    if cfg is None and not (task.path / "tests" / "judge.yaml").exists():
         cfg = {}
-    llm_cfg = cfg.get("llm_judge") or {}
-    rubrics = [r for r in llm_cfg.get("rubrics") or [] if isinstance(r, dict)]
-    merge = cfg.get("score_merge") or {}
+
+    def invalid_config() -> Grade:
+        return Grade(
+            None, rule_score, None, "invalid_judge_config", duration_s=time.monotonic() - started
+        )
+
+    if not isinstance(cfg, dict):
+        return invalid_config()
+    llm_cfg = cfg.get("llm_judge", {})
+    merge = cfg.get("score_merge", {})
+    if not isinstance(llm_cfg, dict) or not isinstance(merge, dict):
+        return invalid_config()
+    rubrics = llm_cfg.get("rubrics", [])
+    if not isinstance(rubrics, list) or not all(isinstance(r, dict) for r in rubrics):
+        return invalid_config()
+    rw, lw = 1.0, 0.0
+    if merge.get("method") == "weighted_sum":
+        try:
+            rw = float(merge.get("rule_weight", 1.0))
+            lw = float(merge.get("llm_weight", 0.0))
+        except (TypeError, ValueError, OverflowError):
+            return invalid_config()
+        if min(rw, lw) < 0 or rw + lw == 0 or not math.isfinite(rw + lw):
+            return invalid_config()
     declarations = [a for a in cfg.get("artifacts") or [] if isinstance(a, dict)]
 
     results: list[dict[str, Any]] = []
@@ -482,19 +508,22 @@ def grade(
             for res, used in pool.map(one, rubrics):
                 results.append(res)
                 usage = usage + used
-        scored = [r["score"] for r in results if isinstance(r.get("score"), float)]
+        scored = [v for r in results if (v := _unit(r.get("score"))) is not None]
         if scored and len(scored) == len(results):
             llm_score = sum(scored) / len(scored)
 
-    reward = rule_score
-    if merge.get("method") == "weighted_sum" and llm_score is not None:
-        rw = float(merge.get("rule_weight", 1.0))
-        lw = float(merge.get("llm_weight", 0.0))
-        if rw + lw > 0:
-            reward = min(1.0, max(0.0, (rule_score * rw + llm_score * lw) / (rw + lw)))
-    status = "ok" if (llm_score is not None or not rubrics) else "judge_unavailable"
+    reward: float | None = rule_score
+    if lw > 0:
+        reward = None if llm_score is None else (rule_score * rw + llm_score * lw) / (rw + lw)
+    status = "ok" if reward is not None else "judge_unavailable"
     g = Grade(
-        round(reward, 4), rule_score, llm_score, status, results, usage, time.monotonic() - started
+        None if reward is None else round(reward, 4),
+        rule_score,
+        llm_score,
+        status,
+        results,
+        usage,
+        time.monotonic() - started,
     )
     (out_dir / "grade.json").write_text(
         json.dumps(g.to_json(), ensure_ascii=False, indent=2), encoding="utf-8"

@@ -1,22 +1,4 @@
-"""Run Harness^2 on recurva.
-
-    # one task stream per category, all three in parallel (each in its own process):
-    .venv/bin/python -m examples.harness2.run --out <out> --category all
-    # one category's stream from splits.json:
-    .venv/bin/python -m examples.harness2.run --out <out> --category doc-ops
-    # explicit tasks (one category):
-    .venv/bin/python -m examples.harness2.run --out <out> --tasks a,b --k 1
-
-Then observe:
-
-    .venv/bin/python -m recurva.report <out>/<category>/experiment
-    .venv/bin/python -m recurva.tensorboard <out>/<category>/experiment --follow
-
-and evaluate the adopted harnesses on the test split afterwards:
-
-    .venv/bin/python -m examples.harness2.evaluate \
-        --runs <out>/data-file-ops <out>/doc-ops <out>/automation-workdir --out <out>/test-eval
-"""
+"""Run a score-blind Harness^2 task stream per WorkBuddy category."""
 
 from __future__ import annotations
 
@@ -56,8 +38,8 @@ def run_all(args: argparse.Namespace, passthrough: list[str], launcher: list[str
             args.split,
             *passthrough,
         ]
-        log = (out / "run.log").open("a")
-        procs.append((category, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)))
+        with (out / "run.log").open("a") as log:
+            procs.append((category, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)))
         print(f"started {category}: pid {procs[-1][1].pid}, log {out / 'run.log'}", flush=True)
 
     def forward(signum: int, _frame: object) -> None:
@@ -67,8 +49,13 @@ def run_all(args: argparse.Namespace, passthrough: list[str], launcher: list[str
 
     signal.signal(signal.SIGINT, forward)
     signal.signal(signal.SIGTERM, forward)
+    failed = False
     for category, p in procs:
-        print(f"{category}: exit {p.wait()}", flush=True)
+        code = p.wait()
+        print(f"{category}: exit {code}", flush=True)
+        failed |= code != 0
+    if failed:
+        raise SystemExit(1)
 
 
 def main(
@@ -78,17 +65,22 @@ def main(
 ) -> None:
     """``make_definitions`` builds the layer tree (variants override it); ``launcher``
     is how ``--category all`` starts one process per category."""
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--tasks", default="", help="explicit task ids (one category)")
-    ap.add_argument("--category", default="", help="a category, or 'all' (one process each)")
-    ap.add_argument("--split", default="stream", help="split of splits.json to stream over")
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--tasks", help="explicit task ids (one category)")
+    source.add_argument(
+        "--category", choices=(*splits.QUOTAS, "all"), help="one process per category"
+    )
+    ap.add_argument("--split", choices=splits.SPLITS, default="stream")
     ap.add_argument("--k", type=int, default=1)
     ap.add_argument("--width", type=int, default=2)
     ap.add_argument("--docker-slots", type=int, default=32)
     ap.add_argument("--model-concurrency", type=int, default=32)
     ap.add_argument("--resume", action="store_true", help="continue an interrupted experiment")
     args = ap.parse_args(argv)
+    if min(args.k, args.width, args.docker_slots, args.model_concurrency) < 1:
+        ap.error("k, width and concurrency limits must be positive")
 
     if args.category == "all":
         passthrough = [
@@ -105,12 +97,12 @@ def main(
             passthrough.append("--resume")
         run_all(args, passthrough, list(launcher))
         return
-    if args.tasks:
-        tasks = args.tasks.split(",")
-    elif args.category:
-        tasks = list(splits.load()["by_category"][args.category][args.split])
+    if args.tasks is not None:
+        tasks = [t.strip() for t in args.tasks.split(",")]
+        if not all(tasks) or len(set(tasks)) != len(tasks):
+            ap.error("--tasks requires distinct, nonempty task ids")
     else:
-        ap.error("give --tasks, --category <name> or --category all")
+        tasks = list(splits.load()["by_category"][args.category][args.split])
 
     load_dotenv(".env")
     cfg = Config(out=args.out, k=args.k, width=args.width, docker_slots=args.docker_slots)
@@ -135,15 +127,23 @@ def main(
         result = asyncio.run(exp.run(make_definitions(cfg, tasks), resume=args.resume))
     finally:
         cleanup_containers()
+    rows = summary(result, exp.store.events())
+    status = result.status
+    if status == "completed" and (
+        set(rows) != set(tasks) or any(row["status"] != "completed" for row in rows.values())
+    ):
+        status = "incomplete"
     report = {
-        "status": result.status,
+        "status": status,
         "tasks_in_order": tasks,
         "wall_s": round(time.monotonic() - started, 1),
         "cost": dict(result.cost),
-        "tasks": summary(result, exp.store.events()),
+        "tasks": rows,
     }
     (args.out / "summary.json").write_text(dump(report), encoding="utf-8")
     print(dump(report))
+    if status != "completed":
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

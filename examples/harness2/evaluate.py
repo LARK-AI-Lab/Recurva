@@ -1,19 +1,4 @@
-"""Post-hoc evaluation of adopted harnesses on a held-out split (default: test).
-
-    .venv/bin/python -m examples.harness2.evaluate \
-        --runs <out>/data-file-ops <out>/doc-ops ... --split test --out <out>/test-eval
-
-Itself a one-layer Recurva experiment: every adopted harness (one per stream
-task, read from the stream experiments' logs) and the seed harness of each
-category are candidates; the only suite is Y = a rollout plus grading on every
-task of the candidate's category in the chosen split, averaged. Nothing here
-feeds back into any algorithm: the test split is never used for decisions.
-
-Smoke test of the real path (one rollout + grading of the seed harness):
-
-    .venv/bin/python -m examples.harness2.evaluate --base-only \
-        --categories data-file-ops --limit 1 --out /tmp/h2-smoke
-"""
+"""Evaluate adopted and seed harnesses on a fixed split without feeding scores back."""
 
 from __future__ import annotations
 
@@ -54,7 +39,10 @@ def adopted_harnesses(run_dirs: list[Path]) -> list[dict[str, Any]]:
     """(task, category, harness files) of every finished inner run in these experiments."""
     out = []
     for d in run_dirs:
-        store = Store(d / "experiment" if (d / "experiment").is_dir() else d)
+        root = d / "experiment" if (d / "experiment").is_dir() else d
+        if not (root / "events.jsonl").is_file():
+            raise FileNotFoundError(f"No experiment log in {root}")
+        store = Store(root)
         for ev in store.events():
             if ev["type"] != "run.finished" or ev.get("layer") != "task":
                 continue
@@ -101,15 +89,15 @@ class HeldOut:
         self, split: str, limit: int | None, hooks: Hooks, out: Path, slots: int, repeats: int = 1
     ) -> None:
         self.split, self.limit, self.hooks, self.out = split, limit, hooks, out
-        self.repeats = max(1, repeats)
-        self._slots_n = slots
-        self._slots: asyncio.Semaphore | None = None
+        if repeats < 1 or slots < 1:
+            raise ValueError("repeats and slots must be positive")
+        self.repeats = repeats
+        self._slots = asyncio.Semaphore(slots)
+        self.by_category = splits.load()["by_category"]
 
     async def evaluate(self, cand, ctx):
-        if self._slots is None:
-            self._slots = asyncio.Semaphore(self._slots_n)
         category = cand.metadata["category"]
-        tasks = splits.load()["by_category"][category][self.split][: self.limit]
+        tasks = self.by_category[category][self.split][: self.limit]
         tree = ctx.read_tree_text(cand.targets["harness"])
 
         async def one(task_id: str, rep: int) -> tuple[str, int, float | None]:
@@ -118,7 +106,7 @@ class HeldOut:
             run_dir = self.out / "rollouts" / cand.name / task_id
             if self.repeats > 1:
                 run_dir = run_dir / f"r{rep}"
-            async with self._slots:  # type: ignore[union-attr]
+            async with self._slots:
                 ro = await asyncio.to_thread(
                     self.hooks.execute,
                     self.hooks.load_task(task_id),
@@ -136,20 +124,17 @@ class HeldOut:
             return task_id, rep, reward
 
         done = await asyncio.gather(*(one(t, r) for t in tasks for r in range(self.repeats)))
-        per_task: dict[str, list[float]] = {t: [] for t in tasks}
-        for t, _, v in done:
-            if v is not None:
-                per_task[t].append(v)
-        # a task's score is the mean over its repeats; the harness' score the mean over tasks
-        task_means = [sum(v) / len(v) for v in per_task.values() if v]
         scored = [v for _, _, v in done if v is not None]
+        metrics = {
+            "graded": float(len(scored)),
+            "tasks": float(len(tasks)),
+            "repeats": float(self.repeats),
+        }
+        # Every task has the same number of repeats. Never shrink the denominator.
+        if scored and len(scored) == len(done):
+            metrics["reward_mean"] = sum(scored) / len(scored)
         return EvaluationRecord(
-            metrics={
-                "reward_mean": sum(task_means) / len(task_means) if task_means else 0.0,
-                "graded": float(len(scored)),
-                "tasks": float(len(tasks)),
-                "repeats": float(self.repeats),
-            },
+            metrics=metrics,
             cases=[{"task": t, "rep": r, "reward": v} for t, r, v in done],
         )
 
@@ -168,12 +153,7 @@ def definitions(entries, split, limit, hooks, out, slots, repeats: int = 1) -> L
 
 
 def _per_task(cases) -> dict[str, float | None]:
-    by: dict[str, list[float]] = {}
-    for x in cases:
-        by.setdefault(x["task"], [])
-        if x["reward"] is not None:
-            by[x["task"]].append(x["reward"])
-    return {t: (sum(v) / len(v) if v else None) for t, v in by.items()}
+    return {t: (sum(v) / len(v) if None not in v else None) for t, v in _per_rep(cases).items()}
 
 
 def _per_rep(cases) -> dict[str, list[float | None]]:
@@ -184,7 +164,7 @@ def _per_rep(cases) -> dict[str, list[float | None]]:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--runs", type=Path, nargs="*", default=[], help="stream experiment dirs")
     ap.add_argument("--split", default="test", choices=("test", "val", "stream"))
     ap.add_argument("--categories", default="", help="comma list; default: those of --runs")
@@ -199,18 +179,31 @@ def main() -> None:
         "--repeats", type=int, default=1, help="independent rollouts per (harness, task)"
     )
     args = ap.parse_args()
+    if min(args.repeats, args.docker_slots, args.model_concurrency) < 1:
+        ap.error("repeats and concurrency limits must be positive")
+    if args.limit is not None and args.limit < 1:
+        ap.error("--limit must be positive")
     load_dotenv(".env")
 
+    by_category = splits.load()["by_category"]
+    categories = [c.strip() for c in args.categories.split(",")] if args.categories else []
+    if set(categories) - by_category.keys():
+        ap.error(f"unknown category; choose from {', '.join(sorted(by_category))}")
     entries = [] if args.base_only else adopted_harnesses(args.runs)
+    if categories:
+        entries = [e for e in entries if e["category"] in categories]
+    else:
+        categories = sorted({e["category"] for e in entries})
     for e in entries:
         e["name"] = e["task"]
-    categories = (
-        args.categories.split(",") if args.categories else sorted({e["category"] for e in entries})
-    )
     entries += [{"name": f"base:{c}", "category": c, "harness": dict(H.SEED)} for c in categories]
     if args.only:
         keep = set(args.only.split(","))
         entries = [e for e in entries if e["name"] in keep]
+    if not entries:
+        ap.error("no harnesses selected; supply --runs or --base-only with --categories")
+    if len({e["name"] for e in entries}) != len(entries):
+        ap.error("duplicate harness names; evaluate different runs of the same task separately")
 
     model = OpenAIProvider.from_env(
         os.environ.get("H2_MODEL", "deepseek-v4.1-flash-1017"),
@@ -249,15 +242,25 @@ def main() -> None:
     rows = {}
     for c in result.candidates:
         rec = result.y.get(c.id, {}).get(args.split)
+        tasks = by_category[c.metadata["category"]][args.split][: args.limit]
+        expected = len(tasks) * args.repeats
+        graded = int(rec.metrics["graded"]) if rec else 0
         rows[c.name] = {
             "category": c.metadata["category"],
-            "reward_mean": rec.metrics["reward_mean"] if rec else None,
+            "graded": graded,
+            "expected": expected,
+            "reward_mean": rec.metrics.get("reward_mean") if rec and graded == expected else None,
             "per_task": _per_task(rec.cases) if rec else {},
             "per_rep": _per_rep(rec.cases) if rec else {},
         }
+    status = result.status
+    if status == "completed" and (
+        not rows or any(row["reward_mean"] is None for row in rows.values())
+    ):
+        status = "incomplete"
     report = {
         "split": args.split,
-        "status": result.status,
+        "status": status,
         "wall_s": round(time.monotonic() - started, 1),
         "cost": dict(result.cost),
         "harnesses": rows,
@@ -267,6 +270,8 @@ def main() -> None:
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
+    if status != "completed":
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

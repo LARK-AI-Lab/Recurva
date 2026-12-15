@@ -1,23 +1,7 @@
-"""Harness^2 as a two-layer RSI algorithm on recurva.
+"""Harness^2 on Recurva: a domain stream runs one adaptation loop per task.
 
-    outer layer "domain"  target: library (tree)
-        Method   DomainStream: step t builds the library for task t from the
-                 previous task's adopted harness + lesson (outer X feedback)
-        X eval   Episode (trusted): runs a fresh inner "task" LayerRun with that
-                 library; observes only status/outputs/cost (never inner Y)
-    inner layer "task"    targets: harness (tree), library (tree, read-only)
-        Method   TaskPPC, 3 steps (Harness^2 parallel mode), each committing candidates:
-                 1 base1..k  2 inv1..k + dom1..k  3 agg1..k
-                 finalize: blind selection over the finals + reflection
-        X eval   Rollout: trajectory + rendered deliverables (no score)
-        Y eval   WorkBuddy: sealed reward of the same execution
-                 (one execution, two disclosures: the layer's shared Executor)
-        retention  none: as in upstream, scores never decide anything. The Y
-                   records stay sealed; the report reads the adopted run's
-                   score (like harness2-judge), base/oracle as diagnostics.
-
-Algorithm pieces (prompts, evidence trees, validation, selection, reflection)
-are reused unchanged from examples/harness2/recursion.py.
+The inner method sees trajectories and deliverables, never the sealed grades.
+The outer method carries accepted lessons and harnesses between tasks.
 """
 
 from __future__ import annotations
@@ -132,6 +116,12 @@ class Config:
     width: int = 2  # concurrent improver sessions inside one Method step
     docker_slots: int = 32  # concurrent rollouts across the experiment
     hooks: Hooks = dataclasses.field(default_factory=Hooks)
+    slots: asyncio.Semaphore = dataclasses.field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.docker_slots < 1:
+            raise ValueError("docker_slots must be positive")
+        self.slots = asyncio.Semaphore(self.docker_slots)
 
 
 # ---------------------------------------------------------------------------
@@ -147,17 +137,14 @@ class WorkBuddyRollout:
 
     def __init__(self, cfg: Config) -> None:
         self.cfg = cfg
-        self._slots: asyncio.Semaphore | None = None
 
     async def execute(self, cand, ctx):
-        if self._slots is None:
-            self._slots = asyncio.Semaphore(self.cfg.docker_slots)
         tree = ctx.read_tree_text(cand.targets["harness"])
         task = self.cfg.hooks.load_task(ctx.params["task_id"])
         run_dir = self.cfg.out / "rollouts" / cand.run_id / cand.name
         executor = self.cfg.hooks.client(ctx)
         judge = self.cfg.hooks.client(ctx, sealed=True)  # grading cost is sealed
-        async with self._slots:
+        async with self.cfg.slots:
             ro = await asyncio.to_thread(
                 self.cfg.hooks.execute,
                 task,
@@ -237,7 +224,7 @@ class WorkBuddyY:
         if g is None or g["reward"] is None:
             raise RuntimeError(f"grading failed: {g['status'] if g else 'no grade'}")
         return EvaluationRecord(
-            metrics={"reward": g["reward"], "rule": g["rule"] or 0.0, "llm": g["llm"] or 0.0},
+            metrics={k: g[k] for k in ("reward", "rule", "llm") if g[k] is not None},
             diagnostics={"status": g["status"]},
         )
 
@@ -257,7 +244,7 @@ class _Traj:
 
 
 class TaskPPC(MethodBase):
-    """Harness^2 task-level recursion expressed as four Steps."""
+    """Commit three rounds of candidates, then select and reflect in finalize()."""
 
     def __init__(self, cfg: Config) -> None:
         self.cfg = cfg
@@ -378,7 +365,7 @@ class TaskPPC(MethodBase):
         ]
         for label, tree, _ in items:
             self.trees[label] = tree
-            # DIY metrics: how big each harness is (always-on text is paid on every call)
+            # Always-on text is sent with every call.
             ctx.metric(
                 f"harness/{label}/always_on_chars", sum(len(tree.get(r, "")) for r in H.ALWAYS_ON)
             )
@@ -442,7 +429,7 @@ class TaskPPC(MethodBase):
             return c
 
         made = list(await asyncio.gather(*(one(lb, p) for lb, p in jobs)))
-        if ctx is not None:  # DIY metrics: improver outcome of this step
+        if ctx is not None:
             ctx.metric("improver/accepted_rate", sum(c.accepted for c in made) / len(made))
             turns = sum(
                 a.get("turns", 0) for c in made for a in (c.session or {}).get("attempts", [])
@@ -486,29 +473,36 @@ def empty_library(domain: str) -> dict[str, str]:
 
 
 class DomainStream(MethodBase):
+    @staticmethod
+    def _library(ctx):
+        # Each committed candidate already contains the library before its episode.
+        # This also holds after resume, when ctx.outputs has not been restored.
+        candidates = ctx.candidates()
+        if not candidates:
+            return ctx.read_tree_text(ctx.targets.base("library"))
+        last = candidates[-1]
+        library = ctx.read_tree_text(last.targets["library"])
+        view = ctx.views()[-1]
+        if view.candidate_id != last.id or view.failed:
+            raise RuntimeError(f"Missing or failed episode for {last.metadata['task_id']}")
+        d = view.payload["episode"]["diagnostics"]
+        if not d.get("library_entry"):
+            return library
+        return add_to_library(
+            library,
+            d["task_id"],
+            ctx.read_tree_text(Snapshot.from_json(d["adopted_harness"])),
+            d["library_entry"],
+            why=d.get("why", ""),
+            label=d.get("adopted_label", ""),
+            domain=ctx.params.get("domain", ""),
+        )
+
     async def step(self, ctx):
-        tasks = list(ctx.params["tasks"])
-        library = ctx.read_tree_text(ctx.targets.base("library"))
-        for v in ctx.feedback.views():  # fold every finished episode into the library
-            ep = v.payload.get("episode")
-            if not ep or v.failed:
-                continue
-            d = ep["diagnostics"]
-            harness = ctx.read_tree_text(Snapshot.from_json(d["adopted_harness"]))
-            library = add_to_library(
-                library,
-                d["task_id"],
-                harness,
-                d.get("library_entry"),
-                why=d.get("why", ""),
-                label=d.get("adopted_label", ""),
-                domain=ctx.params.get("domain", ""),
-            )
-        task_id = tasks[ctx.step - 1]
-        # DIY metrics: how much reference material the next improvers will read
+        library = self._library(ctx)
+        task_id = ctx.params["tasks"][ctx.step - 1]
         ctx.metric("library/entries", sum(rel.endswith("/EXPERIENCE.md") for rel in library))
         ctx.metric("library/chars", sum(len(v) for v in library.values()))
-        ctx.outputs["library"] = ctx.put_tree(library)
         return Commit(
             [
                 Candidate(
@@ -518,6 +512,9 @@ class DomainStream(MethodBase):
                 )
             ]
         )
+
+    async def finalize(self, ctx):
+        ctx.outputs["library"] = ctx.put_tree(self._library(ctx))
 
 
 class Episode:
@@ -594,14 +591,14 @@ def definitions(cfg: Config, tasks: list[str]) -> LayerDefinition:
 
 
 def summary(result: Any, store_events: Any) -> dict[str, Any]:
-    """Developer summary per task.
+    """Report sealed scores without dropping candidates whose evaluation failed.
 
     ``score`` is the sealed reward of the adopted run, exactly what upstream
     harness2-judge reports. ``base`` and ``oracle_best`` (best sealed reward
     among all candidates) are diagnostics that upstream does not report.
     """
-    rewards: dict[str, dict[str, float]] = {}
-    other: dict[str, dict[str, dict[str, float]]] = {}
+    rewards: dict[str, dict[str, float | None]] = {}
+    other: dict[str, dict[str, dict[str, float | None]]] = {}
     names: dict[str, str] = {}
     adopted: dict[str, str] = {}
     task_of: dict[str, str] = {}
@@ -610,8 +607,10 @@ def summary(result: Any, store_events: Any) -> dict[str, Any]:
             names[ev["candidate"]["id"]] = ev["candidate"]["name"]
         elif ev["type"] == "run.started" and ev["layer"] == "task":
             task_of[ev["run"]] = ev["label"]
-        elif ev["type"] == "eval.finished" and ev["role"] == "y":
-            reward = ev["record"]["metrics"].get("reward")
+        elif ev["type"] in ("eval.finished", "eval.failed") and ev["role"] == "y":
+            reward = (
+                ev["record"]["metrics"].get("reward") if ev["type"] == "eval.finished" else None
+            )
             if ev.get("suite", "workbuddy") == "workbuddy":
                 rewards.setdefault(ev["run"], {})[names[ev["candidate"]]] = reward
             else:  # variants: other Y suites (e.g. held-out "val") reported separately
@@ -623,15 +622,28 @@ def summary(result: Any, store_events: Any) -> dict[str, Any]:
             if label:
                 adopted[ev["run"]] = label
     out = {}
-    for run, rs in rewards.items():
-        out[task_of.get(run, run)] = {
-            "score": rs.get(adopted.get(run, ""), None),
+    for run, task in task_of.items():
+        rs = rewards.get(run, {})
+        score = rs.get(adopted.get(run, ""))
+        base = [v for lb, v in rs.items() if lb.startswith("base")]
+        suites = other.get(run, {})
+        complete = (
+            score is not None
+            and None not in rs.values()
+            and all(
+                values.keys() == rs.keys() and None not in values.values()
+                for values in suites.values()
+            )
+        )
+        out[task] = {
+            "status": "completed" if complete else "incomplete",
+            "score": score,
             "rewards": rs,
-            "base": max((v for lb, v in rs.items() if lb.startswith("base")), default=None),
+            "base": max(base) if base and None not in base else None,
             "adopted": adopted.get(run),
-            "adopted_reward": rs.get(adopted.get(run, ""), None),
-            "oracle_best": max(rs.values()) if rs else None,
-            **{f"{suite}_rewards": v for suite, v in other.get(run, {}).items()},
+            "adopted_reward": score,
+            "oracle_best": max(rs.values()) if rs and None not in rs.values() else None,
+            **{f"{suite}_rewards": v for suite, v in suites.items()},
         }
     return out
 
