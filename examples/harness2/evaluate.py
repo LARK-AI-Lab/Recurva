@@ -31,7 +31,7 @@ from . import splits
 from . import workbuddy as wb
 from .agent import SHUTDOWN
 from .llm import endpoint_prefix, load_dotenv
-from .recipe import Hooks, _usage, ctx_client
+from .recipe import Config, Hooks, checked_plan, ctx_client, held_out_case
 from .recursion import cleanup_containers
 
 
@@ -88,43 +88,35 @@ class HeldOut:
     def __init__(
         self, split: str, limit: int | None, hooks: Hooks, out: Path, slots: int, repeats: int = 1
     ) -> None:
-        self.split, self.limit, self.hooks, self.out = split, limit, hooks, out
-        if repeats < 1 or slots < 1:
-            raise ValueError("repeats and slots must be positive")
+        if repeats < 1:
+            raise ValueError("repeats must be positive")
+        self.cfg = Config(out, docker_slots=slots, hooks=hooks)
         self.repeats = repeats
-        self._slots = asyncio.Semaphore(slots)
-        self.by_category = splits.load()["by_category"]
+        self.tasks = {c: parts[split][:limit] for c, parts in splits.load()["by_category"].items()}
 
     async def evaluate(self, cand, ctx):
         category = cand.metadata["category"]
-        tasks = self.by_category[category][self.split][: self.limit]
+        tasks = self.tasks[category]
         tree = ctx.read_tree_text(cand.targets["harness"])
 
-        async def one(task_id: str, rep: int) -> tuple[str, int, float | None]:
-            executor = self.hooks.client(ctx)
-            judge = self.hooks.client(ctx)
-            run_dir = self.out / "rollouts" / cand.name / task_id
+        async def one(task_id: str, rep: int) -> dict[str, Any]:
+            run_dir = self.cfg.out / "rollouts" / cand.name / task_id
             if self.repeats > 1:
                 run_dir = run_dir / f"r{rep}"
-            async with self._slots:
-                ro = await asyncio.to_thread(
-                    self.hooks.execute,
-                    self.hooks.load_task(task_id),
-                    tree,
-                    label=f"{cand.name}@{task_id}#{rep}",
-                    run_dir=run_dir,
-                    client=executor,
-                    judge=judge,
-                )
-            for c, src in ((executor, "executor"), (judge, "judge")):
-                if not getattr(c, "charged_live", False):
-                    ctx.usage(_usage(c), source=src)
-            reward = ro.grade.reward if ro.grade else None
-            ctx.heartbeat(task=task_id, rep=rep, reward=reward)
-            return task_id, rep, reward
+            case = await held_out_case(
+                self.cfg,
+                ctx,
+                tree,
+                task_id,
+                label=f"{cand.name}@{task_id}#{rep}",
+                run_dir=run_dir,
+                rep=rep,
+            )
+            ctx.heartbeat(**case)
+            return case
 
         done = await asyncio.gather(*(one(t, r) for t in tasks for r in range(self.repeats)))
-        scored = [v for _, _, v in done if v is not None]
+        scored = [c["reward"] for c in done if c["reward"] is not None]
         metrics = {
             "graded": float(len(scored)),
             "tasks": float(len(tasks)),
@@ -133,19 +125,28 @@ class HeldOut:
         # Every task has the same number of repeats. Never shrink the denominator.
         if scored and len(scored) == len(done):
             metrics["reward_mean"] = sum(scored) / len(scored)
-        return EvaluationRecord(
-            metrics=metrics,
-            cases=[{"task": t, "rep": r, "reward": v} for t, r, v in done],
-        )
+        return EvaluationRecord(metrics=metrics, cases=done)
 
 
 def definitions(entries, split, limit, hooks, out, slots, repeats: int = 1) -> LayerDefinition:
+    evaluator = HeldOut(split, limit, hooks, out, slots, repeats)
+    categories = {e["category"] for e in entries}
     return LayerDefinition(
         name="evaluate",
         goal=f"Score adopted harnesses on the {split} split (post hoc, no decisions).",
         targets={"harness": TreeValue(dict(H.SEED))},
         method=lambda: Submit(entries),
-        y={split: HeldOut(split, limit, hooks, out, slots, repeats)},
+        y={split: evaluator},
+        params={
+            "split": split,
+            "limit": limit,
+            "repeats": repeats,
+            "tasks": {c: evaluator.tasks[c] for c in sorted(categories)},
+            "harnesses": [
+                {"name": e["name"], "category": e["category"], "digest": H.digest(e["harness"])}
+                for e in entries
+            ],
+        },
         objective_y=primary_metric("reward_mean"),
         retention=retain_none,
         controls=Controls(max_steps=1, eval_concurrency=max(1, len(entries))),
@@ -194,6 +195,8 @@ def main() -> None:
         entries = [e for e in entries if e["category"] in categories]
     else:
         categories = sorted({e["category"] for e in entries})
+    if args.runs and not args.base_only and not entries:
+        ap.error("no adopted harnesses match --runs and --categories; use --base-only for the seed")
     for e in entries:
         e["name"] = e["task"]
     entries += [{"name": f"base:{c}", "category": c, "harness": dict(H.SEED)} for c in categories]
@@ -205,8 +208,9 @@ def main() -> None:
     if len({e["name"] for e in entries}) != len(entries):
         ap.error("duplicate harness names; evaluate different runs of the same task separately")
 
+    model_id = os.environ.get("H2_MODEL", "deepseek-v4.1-flash-1017")
     model = OpenAIProvider.from_env(
-        os.environ.get("H2_MODEL", "deepseek-v4.1-flash-1017"),
+        model_id,
         # H2_ENDPOINT=backup uses BACKUP_LLM_BASE_URL / BACKUP_LLM_API_KEY from .env
         prefix=endpoint_prefix(),
         # Liveness limits, set generously: queueing + prefill of a long prompt may
@@ -221,28 +225,28 @@ def main() -> None:
     exp.on_shutdown(SHUTDOWN.set)
     exp.on_shutdown(cleanup_containers)
     hooks = Hooks(client=ctx_client)
+    layer = definitions(
+        entries,
+        args.split,
+        args.limit,
+        hooks,
+        args.out,
+        args.docker_slots,
+        args.repeats,
+    )
+    try:
+        layer = checked_plan(exp, layer, model=model_id, resume=args.resume)
+    except ValueError as exc:
+        ap.error(str(exc))
     started = time.monotonic()
     try:
-        result = asyncio.run(
-            exp.run(
-                definitions(
-                    entries,
-                    args.split,
-                    args.limit,
-                    hooks,
-                    args.out,
-                    args.docker_slots,
-                    args.repeats,
-                ),
-                resume=args.resume,
-            )
-        )
+        result = asyncio.run(exp.run(layer, resume=args.resume))
     finally:
         cleanup_containers()
     rows = {}
     for c in result.candidates:
         rec = result.y.get(c.id, {}).get(args.split)
-        tasks = by_category[c.metadata["category"]][args.split][: args.limit]
+        tasks = layer.params["tasks"][c.metadata["category"]]
         expected = len(tasks) * args.repeats
         graded = int(rec.metrics["graded"]) if rec else 0
         rows[c.name] = {

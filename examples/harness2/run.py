@@ -17,7 +17,7 @@ from recurva import Experiment, LayerDefinition, OpenAIProvider
 from . import splits
 from .agent import SHUTDOWN
 from .llm import endpoint_prefix, load_dotenv
-from .recipe import Config, definitions, dump, summary
+from .recipe import Config, checked_plan, definitions, dump, summary
 from .recursion import cleanup_containers
 
 
@@ -106,8 +106,9 @@ def main(
 
     load_dotenv(".env")
     cfg = Config(out=args.out, k=args.k, width=args.width, docker_slots=args.docker_slots)
+    model_id = os.environ.get("H2_MODEL", "deepseek-v4.1-flash-1017")
     model = OpenAIProvider.from_env(
-        os.environ.get("H2_MODEL", "deepseek-v4.1-flash-1017"),
+        model_id,
         # H2_ENDPOINT=backup uses BACKUP_LLM_BASE_URL / BACKUP_LLM_API_KEY from .env
         prefix=endpoint_prefix(),
         # Liveness limits, set generously: queueing + prefill of a long prompt may
@@ -119,12 +120,16 @@ def main(
         max_concurrency=args.model_concurrency,
     )
     exp = Experiment(args.out / "experiment", models={"default": model})
+    try:
+        layer = checked_plan(exp, make_definitions(cfg, tasks), model=model_id, resume=args.resume)
+    except ValueError as exc:
+        ap.error(str(exc))
     # On SIGINT/SIGTERM: stop threaded agent sessions and this process's containers first.
     exp.on_shutdown(SHUTDOWN.set)
     exp.on_shutdown(cleanup_containers)
     started = time.monotonic()
     try:
-        result = asyncio.run(exp.run(make_definitions(cfg, tasks), resume=args.resume))
+        result = asyncio.run(exp.run(layer, resume=args.resume))
     finally:
         cleanup_containers()
     rows = summary(result, exp.store.events())

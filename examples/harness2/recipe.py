@@ -16,10 +16,12 @@ from pathlib import Path
 from typing import Any
 
 from recurva import (
+    BudgetExceeded,
     Candidate,
     Commit,
     Controls,
     EvaluationRecord,
+    Experiment,
     InnerLayer,
     LayerDefinition,
     MethodBase,
@@ -116,12 +118,60 @@ class Config:
     width: int = 2  # concurrent improver sessions inside one Method step
     docker_slots: int = 32  # concurrent rollouts across the experiment
     hooks: Hooks = dataclasses.field(default_factory=Hooks)
-    slots: asyncio.Semaphore = dataclasses.field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         if self.docker_slots < 1:
             raise ValueError("docker_slots must be positive")
-        self.slots = asyncio.Semaphore(self.docker_slots)
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    @property
+    def slots(self) -> asyncio.Semaphore:
+        # A resumed experiment may reuse this config in a new asyncio.run().
+        loop = asyncio.get_running_loop()
+        if self._loop is not loop:
+            self._slots = asyncio.Semaphore(self.docker_slots)
+            self._loop = loop
+        return self._slots
+
+
+async def held_out_case(
+    cfg: Config,
+    ctx: Any,
+    tree: H.Tree,
+    task_id: str,
+    *,
+    label: str,
+    run_dir: Path,
+    rep: int | None = None,
+) -> dict[str, Any]:
+    """Keep a failed rollout local to its case, not the entire evaluation suite."""
+    case: dict[str, Any] = {"task": task_id, "reward": None}
+    if rep is not None:
+        case["rep"] = rep
+    executor = cfg.hooks.client(ctx, sealed=True)
+    judge = cfg.hooks.client(ctx, sealed=True)
+    async with cfg.slots:
+        try:
+            ro = await asyncio.to_thread(
+                cfg.hooks.execute,
+                cfg.hooks.load_task(task_id),
+                tree,
+                label=label,
+                run_dir=run_dir,
+                client=executor,
+                judge=judge,
+            )
+        except BudgetExceeded:
+            raise
+        except Exception as exc:
+            case["error"] = type(exc).__name__
+        else:
+            case["reward"] = ro.grade.reward if ro.grade else None
+        finally:
+            suffix = "_val" if rep is None else ""
+            _charge_after(ctx, executor, f"executor{suffix}", sealed=True)
+            _charge_after(ctx, judge, f"judge{suffix}", sealed=True)
+    return case
 
 
 # ---------------------------------------------------------------------------
@@ -548,8 +598,31 @@ class Episode:
 # Definitions
 
 
+def checked_plan(
+    exp: Experiment, layer: LayerDefinition, *, model: str, resume: bool
+) -> LayerDefinition:
+    """Check the journal before the runtime can reuse any prior or terminal results."""
+    params = {**layer.params, "model": model}
+    prior = exp.journal.root(layer.name) if resume else None
+    if prior is not None and prior.params != params:
+        missing = object()
+        changed = sorted(
+            k
+            for k in params.keys() | prior.params.keys()
+            if params.get(k, missing) != prior.params.get(k, missing)
+        )
+        raise ValueError(
+            f"Cannot resume: run parameters differ ({', '.join(changed)}). "
+            "Use the original settings or a new --out directory."
+        )
+    return dataclasses.replace(layer, params=params)
+
+
 def definitions(cfg: Config, tasks: list[str]) -> LayerDefinition:
-    domain = cfg.hooks.load_task(tasks[0]).category
+    domains = {cfg.hooks.load_task(task_id).category for task_id in tasks}
+    if len(domains) != 1:
+        raise ValueError("All tasks in a stream must belong to the same category")
+    domain = domains.pop()
     library0 = TreeValue(empty_library(domain))
     inner = LayerDefinition(
         name="task",
@@ -577,7 +650,13 @@ def definitions(cfg: Config, tasks: list[str]) -> LayerDefinition:
         x={"episode": Episode()},
         # No objective_x: the outer layer accumulates; it optimizes no X objective.
         controls=Controls(max_steps=len(tasks), await_x=True, eval_concurrency=1),
-        params={"tasks": tasks, "domain": domain},
+        params={
+            "tasks": tasks,
+            "domain": domain,
+            "variant": "default",
+            "k": cfg.k,
+            "seed_digest": H.digest(H.SEED),
+        },
         inner={
             "task": InnerLayer(
                 inner,

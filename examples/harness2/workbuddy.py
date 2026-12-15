@@ -450,7 +450,10 @@ def grade(
     if not isinstance(rubrics, list) or not all(isinstance(r, dict) for r in rubrics):
         return invalid_config()
     rw, lw = 1.0, 0.0
-    if merge.get("method") == "weighted_sum":
+    method = merge.get("method", "rule_only" if not merge and not rubrics else None)
+    if method not in ("weighted_sum", "rule_only"):
+        return invalid_config()
+    if method == "weighted_sum":
         try:
             rw = float(merge.get("rule_weight", 1.0))
             lw = float(merge.get("llm_weight", 0.0))
@@ -463,7 +466,7 @@ def grade(
     results: list[dict[str, Any]] = []
     usage = Usage()
     llm_score: float | None = None
-    if rubrics and judge is not None:
+    if lw > 0 and rubrics and judge is not None:
         records = llm["_artifact_records"](llm["_load_artifact_manifest"](vdir))
         artifacts = llm["_load_artifact_evidence"](
             verifier_dir=vdir, declarations=declarations, records=records

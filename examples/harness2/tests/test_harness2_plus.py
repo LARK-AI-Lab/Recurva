@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -85,6 +86,73 @@ def test_p2_admission_rule():
     assert not p2.admission(child, out)["admit"]
     without_scores = p2.admission({"y": {}}, out)
     assert not without_scores["admit"] and without_scores["reason"] == "no_y"
+
+
+def test_p2_requires_a_gain_over_every_complete_baseline():
+    out = {"adopted": "a", "labels": {"b1": "base1", "b2": "base2", "a": "agg1"}}
+    child = {
+        "y": {
+            cid: {"val": {"reward": value, "tasks": 2, "graded": 2}}
+            for cid, value in (("b1", 0.1), ("b2", 0.9), ("a", 0.4))
+        }
+    }
+    gate = p2.admission(child, out)
+    assert not gate["admit"] and gate["y_base"] == 0.9
+    child["y"]["a"]["val"]["reward"] = 1.0
+    assert p2.admission(child, out)["admit"]
+    child["y"]["b2"]["val"]["graded"] = 1
+    assert p2.admission(child, out)["reason"] == "incomplete"
+    del child["y"]["b2"]
+    assert p2.admission(child, out)["reason"] == "no_y"
+
+
+def test_resume_reuses_config_across_event_loops(tmp_path):
+    first = Experiment(tmp_path / "exp")
+    h = hooks()
+
+    def interrupt_once(task, tree, **kw):
+        ro = fake_execute(task, tree, **kw)
+        if task.task_id == "t1" and kw["label"] == "agg1" and not first.interrupted:
+            first.interrupt()
+        return ro
+
+    h.execute = interrupt_once
+    cfg = Config(tmp_path, docker_slots=1, hooks=h)
+    tasks = ["t1", "t2"]
+    assert asyncio.run(first.run(p1.make_definitions(cfg, tasks))).status == "cancelled"
+    resumed = Experiment(tmp_path / "exp")
+    result = asyncio.run(resumed.run(p1.make_definitions(cfg, tasks), resume=True))
+    events = list(resumed.store.events())
+    assert result.status == "completed"
+    assert not [e for e in events if e["type"] in {"execution.failed", "eval.failed"}]
+    rows = summary(result, events)
+    assert [rows[t]["status"] for t in tasks] == ["completed", "completed"]
+
+
+async def test_validation_error_preserves_successful_cases(tmp_path):
+    h = hooks()
+
+    def execute(task, tree, **kw):
+        if task.task_id == "v2":
+            raise RuntimeError("sandbox unavailable")
+        return fake_execute(task, tree, **kw)
+
+    h.execute = execute
+    exp = Experiment(tmp_path / "exp")
+    result = await exp.run(p2.make_definitions(Config(tmp_path, hooks=h), ["t1"]))
+    gate = next(iter(result.x.values()))["episode"].diagnostics["gate"]
+    assert not gate["admit"] and gate["reason"] == "incomplete"
+    records = [
+        e["record"]
+        for e in exp.store.events()
+        if e["type"] == "eval.finished" and e["suite"] == "val"
+    ]
+    assert len(records) == 4
+    for record in records:
+        assert record["metrics"] == {"tasks": 2, "graded": 1}
+        good, bad = record["cases"]
+        assert good["reward"] is not None
+        assert bad["reward"] is None and bad["error"] == "RuntimeError"
 
 
 async def test_validation_and_stream_rollouts_share_the_docker_limit(tmp_path):

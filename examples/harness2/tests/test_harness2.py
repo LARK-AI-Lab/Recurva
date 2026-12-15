@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
@@ -85,6 +86,13 @@ def hooks() -> Hooks:
         load_task=fake_task,
         client=FakeClient,
     )
+
+
+def test_mixed_categories_cannot_share_a_library(tmp_path):
+    h = hooks()
+    h.load_task = lambda tid: replace(fake_task(tid), category=tid)
+    with pytest.raises(ValueError, match="same category"):
+        definitions(Config(tmp_path, hooks=h), ["data-file-ops", "doc-ops"])
 
 
 async def test_harness2_two_layers(tmp_path: Path):
@@ -377,13 +385,15 @@ async def test_evaluate_repeats_rollouts_and_averages_per_task(tmp_path: Path, m
     assert E._per_rep(rec.cases)["a"] == [0.2, 0.4]
 
 
-@pytest.mark.parametrize("missing", [1, 2])
-def test_incomplete_evaluation_has_no_mean_or_success(tmp_path, monkeypatch, missing):
+@pytest.mark.parametrize(("missing", "raises"), [(1, False), (2, False), (1, True)])
+def test_incomplete_evaluation_has_no_mean_or_success(tmp_path, monkeypatch, missing, raises):
     from examples.harness2 import evaluate, splits
 
     def execute(task, tree, **kw):
         ro = fake_execute(task, tree, **kw)
         if int(kw["label"].split("#")[-1]) < missing:
+            if raises:
+                raise RuntimeError("rollout failed")
             ro.grade = wb.Grade(None, None, None, "build_error")
         return ro
 
@@ -416,6 +426,96 @@ def test_incomplete_evaluation_has_no_mean_or_success(tmp_path, monkeypatch, mis
     assert row["graded"] == 2 - missing and row["expected"] == 2
     assert row["reward_mean"] is None and row["per_task"]["t"] is None
     assert row["per_rep"]["t"].count(None) == missing
+
+
+def test_eval_resume_checks_case_identity_not_just_count(tmp_path, monkeypatch):
+    from examples.harness2 import evaluate
+
+    monkeypatch.setattr(evaluate, "Hooks", lambda **kw: hooks())
+    monkeypatch.setattr(evaluate, "cleanup_containers", lambda: None)
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    argv = ["evaluate", "--base-only", "--categories", "doc-ops", "--out", str(tmp_path)]
+    original = [*argv, "--limit", "1", "--repeats", "2"]
+    monkeypatch.setattr("sys.argv", original)
+    evaluate.main()
+    monkeypatch.setattr("sys.argv", [*original, "--resume"])
+    evaluate.main()
+    path = tmp_path / "test_summary.json"
+    before = path.read_bytes()
+    monkeypatch.setattr("sys.argv", [*argv, "--limit", "2", "--repeats", "1", "--resume"])
+    with pytest.raises(SystemExit) as exc:
+        evaluate.main()
+    assert exc.value.code == 2 and path.read_bytes() == before
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_eval_resume_rejects_changed_or_unrecorded_harness(tmp_path, legacy):
+    from examples.harness2 import evaluate
+    from examples.harness2.recipe import checked_plan
+
+    def layer(text):
+        entry = {"name": "candidate", "category": "doc-ops", "harness": {"prompt.md": text}}
+        return evaluate.definitions([entry], "test", 1, hooks(), tmp_path, 1)
+
+    exp = Experiment(tmp_path / "exp")
+    original = layer("first")
+    if legacy:
+        original = replace(original, params={})
+    else:
+        original = checked_plan(exp, original, model="model", resume=False)
+    assert (await exp.run(original)).status == "completed"
+    reopened = Experiment(tmp_path / "exp")
+    with pytest.raises(ValueError, match="harnesses"):
+        checked_plan(reopened, layer("first" if legacy else "changed"), model="model", resume=True)
+
+
+def test_eval_rejects_empty_run_selection_before_starting_baselines(tmp_path, monkeypatch, capsys):
+    from examples.harness2 import evaluate
+
+    monkeypatch.setattr(evaluate, "adopted_harnesses", lambda _: [{"category": "data-file-ops"}])
+    monkeypatch.setattr(
+        "sys.argv",
+        ["evaluate", "--runs", "other", "--categories", "doc-ops", "--out", str(tmp_path)],
+    )
+    monkeypatch.setattr(
+        evaluate.OpenAIProvider, "from_env", lambda *a, **kw: pytest.fail("model setup")
+    )
+    with pytest.raises(SystemExit) as exc:
+        evaluate.main()
+    assert exc.value.code == 2 and "no adopted harnesses" in capsys.readouterr().err
+
+
+def test_stream_resume_checks_task_order_variant_and_model(tmp_path, monkeypatch):
+    from examples.harness2 import run
+    from examples.harness2.plus.variants import p2
+
+    def layers(cfg, tasks):
+        cfg.hooks = hooks()
+        return definitions(cfg, tasks)
+
+    def gated(cfg, tasks):
+        cfg.hooks = hooks()
+        return p2.make_definitions(cfg, tasks)
+
+    monkeypatch.setattr(run, "cleanup_containers", lambda: None)
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("H2_MODEL", "original")
+    args = ["--out", str(tmp_path), "--tasks", "t1,t2"]
+    run.main(layers, argv=args)
+    run.main(layers, argv=[*args, "--resume"])
+    log = tmp_path / "experiment/events.jsonl"
+    before = log.read_bytes()
+    for factory, tasks, model in (
+        (layers, "t2,t1", "original"),
+        (gated, "t1,t2", "original"),
+        (layers, "t1,t2", "changed"),
+    ):
+        monkeypatch.setenv("H2_MODEL", model)
+        with pytest.raises(SystemExit) as exc:
+            run.main(factory, argv=[*args[:-1], tasks, "--resume"])
+        assert exc.value.code == 2 and log.read_bytes() == before
 
 
 def test_bad_run_path_does_not_create_an_empty_store(tmp_path):
@@ -483,6 +583,14 @@ def test_failed_judge_does_not_turn_into_a_rule_only_score(tmp_path, monkeypatch
     grade = wb.grade(sandbox, tmp_path, SimpleNamespace(chat=unavailable))
     assert grade.status == "judge_unavailable" and grade.rule_score == 1.0
     assert grade.reward is None
+    cfg["score_merge"]["method"] = "weighted_sun"
+    judge = SimpleNamespace(chat=lambda *a, **kw: pytest.fail("unexpected model request"))
+    bad = wb.grade(sandbox, tmp_path, judge)
+    assert bad.status == "invalid_judge_config" and bad.reward is None
+    cfg["score_merge"]["method"] = "weighted_sum"
+    cfg["score_merge"]["llm_weight"] = 0
+    assert wb.grade(sandbox, tmp_path, judge).reward == 1.0
+    cfg["score_merge"]["llm_weight"] = 0.5
     llm["_missing_artifact_result"] = lambda *_: {"score": 0}
     assert wb.grade(sandbox, tmp_path, SimpleNamespace()).reward == 0.5
     cfg["score_merge"]["llm_weight"] = -1

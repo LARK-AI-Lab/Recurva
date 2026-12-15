@@ -42,7 +42,12 @@ Run the `stream` tasks for one category in the order specified by `splits.json`.
 
 The run writes a summary to `runs/office/summary.json` and stores snapshots and
 the event log in `runs/office/experiment/`. To resume an interrupted run, append
-`--resume` to the original run command. With `--category all`, each category runs
+`--resume` to the original run command. Keep the same ordered tasks, model,
+variant, seed harness and `--k`. For evaluation, keep the same harnesses, split,
+limit and repeats. Use a new `--out` if the plan changes or the old log does not
+record it.
+
+Explicit `--tasks` must belong to one category. With `--category all`, each category runs
 in its own process and writes to `<out>/<category>/`. Each process shares its
 `--docker-slots` limit across stream and validation tasks. The parent waits
 for all categories and exits nonzero if any of them failed.
@@ -56,7 +61,7 @@ Use a separate output directory for each variant.
 |---|---|
 | `examples.harness2.run` | Records the current task's score. Candidate selection and lesson admission are score-blind. |
 | `examples.harness2.plus.run --variant P1` | Also evaluates candidates on the same category's validation split (`val`). Scores remain sealed from the inner method. |
-| `examples.harness2.plus.run --variant P2` | The outer layer admits a lesson only when the adopted candidate beats the baseline on validation. It skips the lesson if either score is absent (`no_y`) or validation is incomplete (`incomplete`). |
+| `examples.harness2.plus.run --variant P2` | The outer layer admits a lesson only when the adopted candidate beats the best baseline on validation. The candidate and every baseline must have complete validation results. |
 
 ```bash
 .venv/bin/python -m examples.harness2.plus.run --variant P1 --category doc-ops --out runs/p1
@@ -81,7 +86,8 @@ pass the individual category subdirectories to `--runs`.
 
 The stream summary reports the adopted score and candidate rewards. The
 evaluation summary includes `graded` and `expected` counts and individual
-scores under `per_rep`. A missing grade is `null`, not a zero or a rule-only
+scores under `per_rep`. A failed rollout leaves other repeats intact.
+A missing grade is `null`, not a zero or a rule-only
 substitute for a required model grade. An incomplete task has no mean, and
 the harness mean requires every requested task and repeat. The runners write
 the available results and exit nonzero on incomplete grading.
