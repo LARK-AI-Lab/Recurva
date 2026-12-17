@@ -188,6 +188,8 @@ def load(events: Iterable[Mapping[str, Any]]) -> Journal:
                 record_from_json(ev["record"])
             )
         elif t == "eval.failed":
+            # Keep the same empty per-candidate mapping as a live all-failed evaluation.
+            (log.x if ev["role"] == "x" else log.y).setdefault(ev["candidate"], {})
             (log.x_failed if ev["role"] == "x" else log.y_failed)[ev["candidate"]].add(ev["suite"])
         elif t == "feedback.released":
             log.views.append(

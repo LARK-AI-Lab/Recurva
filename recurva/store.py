@@ -216,8 +216,9 @@ class Store:
                 assert self._seq is not None
             self._repair_tail()
             self._seq += 1
-            event = {"seq": self._seq, "t": round(time.time(), 3), "type": type_, **fields}
-            line = json.dumps(event, ensure_ascii=False, default=_json_default)
+            # Standalone writers may supply a timestamp, never an event ID or type.
+            event = {"t": round(time.time(), 3), **fields, "seq": self._seq, "type": type_}
+            line = event_json(event)
             with self.events_path.open("a", encoding="utf-8") as fh:
                 fh.write(line + "\n")
         return event
@@ -239,6 +240,10 @@ def _check_rel(rel: str) -> None:
 def _expect(snap: Snapshot, kind: str) -> None:
     if snap.kind != kind:
         raise ValueError(f"expected a {kind} snapshot, got {snap.kind}")
+
+
+def event_json(event: Mapping[str, Any]) -> str:
+    return json.dumps(event, ensure_ascii=False, default=_json_default)
 
 
 def _json_default(value: Any) -> Any:

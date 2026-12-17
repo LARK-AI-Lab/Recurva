@@ -90,6 +90,8 @@ primary_metric("reward")                      # the only suite
 primary_metric("reward", suite="heldout")     # a named suite
 ```
 
+If X or Y declares several suites, its `primary_metric` must name one with
+`suite=`. Validation checks the choice before running any evaluations.
 The optional `objective_x` summarizes X for reporting at the end of the run.
 Expose any early stopping signal in the X feedback policy.
 

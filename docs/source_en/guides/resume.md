@@ -5,8 +5,9 @@ the experiment's object store together.
 
 ## Interrupting
 
-Use `exp.interrupt()` on any platform. On POSIX the runtime also handles
-`SIGINT` and `SIGTERM` when the main event loop supports signal handlers.
+Use `exp.interrupt()` on any platform. On POSIX, `SIGINT` and `SIGTERM`
+interrupt active experiments on the main thread. The runtime respects
+ignored signals and restores prior handlers when the last experiment exits.
 An interrupt will
 
 1. run the shutdown hooks you registered with `exp.on_shutdown(hook)`,
@@ -28,6 +29,8 @@ Recreate the original model registry and shutdown hooks. Resume rebuilds
 committed candidates, outputs and Method state and accounts for prior usage
 across the subtree. Wall-time clocks start again. Resuming a finished
 experiment returns the previous result without exercising recovery.
+If the interruption happened before the first commit, the run restarts at
+step one without calling `stop_when` on an empty history.
 
 Without `resume=True`, pointing an `Experiment` at a directory that already
 holds runs refuses to start:

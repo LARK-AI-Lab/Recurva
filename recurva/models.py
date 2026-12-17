@@ -150,10 +150,16 @@ class OpenAIProvider:
             self._slot_loop = loop
             self._slots = asyncio.Semaphore(self.max_concurrency)
         async with self._slots:
-            resp: ChatResponse = await _in_daemon_thread(
-                self._chat, list(messages), {**self.defaults, **kwargs}
-            )
-            return resp
+            cancelled = threading.Event()
+            try:
+                resp: ChatResponse = await _in_daemon_thread(
+                    self._chat, list(messages), {**self.defaults, **kwargs}, cancelled
+                )
+                return resp
+            except asyncio.CancelledError:
+                # A blocking HTTP request may still finish, but never retry it.
+                cancelled.set()
+                raise
 
     def _post(self, request: urllib.request.Request, timeout: float) -> dict[str, Any]:
         with urllib.request.urlopen(request, timeout=timeout) as resp:
@@ -162,7 +168,14 @@ class OpenAIProvider:
             payload: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
             return payload
 
-    def _chat(self, messages: list[Mapping[str, Any]], kwargs: dict[str, Any]) -> ChatResponse:
+    def _chat(
+        self,
+        messages: list[Mapping[str, Any]],
+        kwargs: dict[str, Any],
+        cancelled: threading.Event | None = None,
+    ) -> ChatResponse:
+        if cancelled is None:
+            cancelled = threading.Event()
         body: dict[str, Any] = {"model": self.model, "messages": messages, **kwargs}
         if self.stream:
             body["stream"] = True
@@ -184,6 +197,8 @@ class OpenAIProvider:
                 method="POST",
             )
             try:
+                if cancelled.is_set():
+                    raise asyncio.CancelledError
                 payload = self._post(req, timeout)
             except _StreamUsageError as exc:
                 raise ModelError(str(exc)) from exc
@@ -223,7 +238,8 @@ class OpenAIProvider:
             errors.append(f"{time.monotonic() - started:.0f}s {str(last)[:160]}")
             if attempt < self.max_attempts:
                 delay = min(self.max_backoff_s, 2.0 * 2 ** (attempt - 1)) * (0.5 + random.random())
-                time.sleep(delay)
+                if cancelled.wait(delay):
+                    raise asyncio.CancelledError
                 waited += delay
         raise ModelError(f"{last} (after {self.max_attempts} attempts)")
 

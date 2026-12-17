@@ -623,3 +623,41 @@ def test_conflicting_terminal_counts_do_not_retry(monkeypatch):
     with pytest.raises(ModelError, match="conflicting"):
         OpenAIProvider("m", "http://unused", "k", max_backoff_s=0)._chat([], {})
     post.assert_called_once()
+
+
+@pytest.mark.parametrize("sync", [False, True])
+@pytest.mark.parametrize("stop", ["interrupt", "wall"])
+async def test_interrupt_stops_new_retries_in_model_thread(tmp_path, sync, stop):
+    entered, release = threading.Event(), threading.Event()
+    workers = []
+
+    class Offline(OpenAIProvider):
+        def _post(self, request, timeout):
+            workers.append(threading.current_thread())
+            entered.set()
+            release.wait(5)
+            raise TimeoutError("offline")
+
+    class Call(MethodBase):
+        async def step(self, ctx):
+            if sync:
+                await asyncio.to_thread(ctx.sync_model().chat, [])
+            else:
+                await ctx.chat([])
+            return Commit([])
+
+    provider = Offline("test", "http://unused", "k", max_attempts=2, max_backoff_s=0)
+    exp = Experiment(tmp_path, models={"default": provider})
+    budget = Budget({"wall_seconds": Limit(0.5)}) if stop == "wall" else Budget()
+    task = asyncio.create_task(exp.run(LayerDefinition("call", {}, Call, budget=budget)))
+    try:
+        assert await asyncio.to_thread(entered.wait, 3)
+        if stop == "interrupt":
+            exp.interrupt()
+        expected = "budget_exhausted" if stop == "wall" else "cancelled"
+        assert (await asyncio.wait_for(task, 3)).status == expected
+    finally:
+        release.set()
+    await asyncio.to_thread(workers[0].join, 3)
+    assert not workers[0].is_alive()
+    assert len(workers) == 1

@@ -17,7 +17,9 @@ from recurva import (
     Limit,
     MethodBase,
     NestingPolicy,
+    Scored,
     primary_metric,
+    retain_best,
 )
 from recurva.budget import Account
 
@@ -194,3 +196,185 @@ async def test_child_run_limits_count_attempts(tmp_path, placement, expected_sta
         sum(e["type"] == "run.started" and e["parent"] == result.run_id for e in exp.store.events())
         == started
     )
+
+
+@pytest.mark.parametrize("charge", [2, 20])
+async def test_failed_child_gather_waits_for_sibling_cleanup(tmp_path, charge):
+    started = asyncio.Event()
+    cleaned = asyncio.Event()
+
+    class Slow(MethodBase):
+        async def step(self, ctx):
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                await asyncio.sleep(0)
+                cleaned.set()
+                ctx.usage({"cost_usd": charge})
+
+    class Episode:
+        async def evaluate(self, candidate, ctx):
+            async def bad_call():
+                await started.wait()
+                return await ctx.children.run("unknown")
+
+            await ctx.children.gather(ctx.children.run("slow"), bad_call())
+
+    root = layer(
+        x={"episode": Episode()},
+        budget=Budget({"cost_usd": Limit(5)}),
+        inner={"slow": InnerLayer(LayerDefinition("slow", {}, Slow))},
+    )
+    exp = Experiment(tmp_path)
+    result = await asyncio.wait_for(exp.run(root), 3)
+    assert cleaned.is_set()
+    assert result.cost["cost_usd"] == charge
+    events = list(exp.store.events())
+    finished = [e["status"] for e in events if e["type"] == "run.finished"]
+    if charge > 5:
+        assert result.status == "budget_exhausted"
+        assert finished == ["budget_exhausted", "budget_exhausted"]
+    else:
+        assert finished == ["cancelled", "completed"]
+        assert any(e["type"] == "eval.failed" and "unknown" in e["error"] for e in events)
+    assert events[-1]["type"] == "experiment.finished"
+    assert await exp.run(root, resume=True) == result
+
+
+async def test_abandoned_shared_execution_stops_before_settlement(tmp_path):
+    started, cleaned = asyncio.Event(), asyncio.Event()
+
+    class Rollout:
+        async def execute(self, cand, ctx):
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleaned.set()
+
+    class TimedOut:
+        async def evaluate(self, cand, ctx):
+            waiter = asyncio.create_task(ctx.execution())
+            await started.wait()
+            waiter.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await waiter
+            raise TimeoutError("stopped waiting")
+
+    exp = Experiment(tmp_path)
+    await asyncio.wait_for(exp.run(layer(x={"x": TimedOut()}, execute=Rollout())), 3)
+    assert cleaned.is_set()
+
+
+@pytest.mark.parametrize("number", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("source", ["metric", "objective"])
+async def test_nonfinite_scores_never_win_or_enter_the_log(tmp_path, number, source):
+    import json
+
+    class Two(MethodBase):
+        async def step(self, ctx):
+            return Commit([Candidate({}), Candidate({})])
+
+    class Grade:
+        async def evaluate(self, cand, ctx):
+            value = number if source == "metric" and not cand.index else float(cand.index)
+            return EvaluationRecord(metrics={"value": value})
+
+    def objective(records):
+        score = records["grade"].metrics["value"]
+        return number if source == "objective" and not score else score
+
+    exp = Experiment(tmp_path)
+    definition = LayerDefinition("test", {}, Two, y={"grade": Grade()}, objective_y=objective)
+    result = await exp.run(definition)
+    assert result.status == "completed"
+    assert result.objective_y == {"test-1/s1/c0": None, "test-1/s1/c1": 1.0}
+    assert result.retained == ["test-1/s1/c1"]
+    first, second = result.candidates
+    assert retain_best([Scored(first, number), Scored(second, 1.0)], None) == [second.id]
+    assert await exp.run(definition, resume=True) == result
+    json.dumps(list(exp.store.events()), allow_nan=False)
+
+
+@pytest.mark.parametrize("role", ["x", "y"])
+def test_multi_suite_objective_requires_an_explicit_suite(role):
+    suites = {"first": Score(), "second": Broken()}
+    definition = layer(**{role: suites, f"objective_{role}": primary_metric("value")})
+    with pytest.raises(ValueError, match="suite"):
+        definition.validate()
+    records = {s: EvaluationRecord(metrics={"value": i}) for i, s in enumerate(suites)}
+    with pytest.raises(ValueError, match="suite"):
+        primary_metric("value")(records)
+    assert primary_metric("value", suite="first")(records) == 0
+
+
+@pytest.mark.parametrize("invalid", ["unknown", "raw"])
+async def test_invalid_batch_does_not_publish_a_partial_commit(tmp_path, invalid):
+    class BadBatch(MethodBase):
+        async def step(self, ctx):
+            targets = {"unknown": ctx.put_json(3)} if invalid == "unknown" else {"raw": 3}
+            return Commit([Candidate({}), Candidate(targets)])
+
+    definition = LayerDefinition("test", {"raw": 1}, BadBatch, x={"x": Score()})
+    exp = Experiment(tmp_path)
+    result = await exp.run(definition)
+    assert result.status == "failed" and invalid in result.error
+    assert not result.candidates and not result.objective_x
+    assert await exp.run(definition, resume=True) == result
+    assert not {"commit", "eval.started", "step.committed"} & {
+        e["type"] for e in exp.store.events()
+    }
+
+
+async def test_cleanup_charge_does_not_interrupt_parent_settlement(tmp_path):
+    started = asyncio.Event()
+
+    class Slow(MethodBase):
+        async def step(self, ctx):
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                ctx.usage({"cost_usd": 20})
+
+    class Episode:
+        async def evaluate(self, candidate, ctx):
+            await ctx.children.run("slow")
+
+    class Parent(Propose):
+        async def step(self, ctx):
+            if ctx.step == 1:
+                return await super().step(ctx)
+            await started.wait()
+            raise ValueError("parent failed during evaluation")
+
+    root = LayerDefinition(
+        "root",
+        {},
+        Parent,
+        x={"episode": Episode()},
+        inner={"slow": InnerLayer(LayerDefinition("slow", {}, Slow))},
+        controls=Controls(max_steps=2, await_x=False),
+        budget=Budget({"cost_usd": Limit(5)}),
+    )
+    exp = Experiment(tmp_path)
+    result = await asyncio.wait_for(exp.run(root), 3)
+    assert result.status == "budget_exhausted" and result.cost["cost_usd"] == 20
+    events = list(exp.store.events())
+    assert any(e["type"] == "run.error" and "parent failed" in e["error"] for e in events)
+    assert [e["type"] for e in events[-2:]] == ["run.finished", "experiment.finished"]
+    assert await exp.run(root, resume=True) == result
+
+
+async def test_unencodable_metadata_rejects_entire_batch(tmp_path):
+    class BadBatch(MethodBase):
+        async def step(self, ctx):
+            return Commit([Candidate({}), Candidate({}, metadata={"nested": {(1, 2): 3}})])
+
+    exp = Experiment(tmp_path)
+    definition = LayerDefinition("test", {}, BadBatch)
+    result = await exp.run(definition)
+    assert result.status == "failed" and not result.candidates
+    assert not any(e["type"] == "commit" for e in exp.store.events())
+    assert await exp.run(definition, resume=True) == result

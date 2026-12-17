@@ -105,6 +105,10 @@ different kinds — `trusted-evaluation` and `method-step` — so the log always
 says which.
 
 Run several concurrently with `await ctx.children.gather(*calls)`.
+Results follow input order. If a call raises, the runtime cancels unfinished
+siblings and waits for their cleanup before propagating the exception.
+A returned child view with status `failed` is still a result. Check its status
+when deciding whether to use it.
 
 You get back a **`ChildView`**: `run_id`, `layer`, and `fields` holding exactly
 what `observe` granted. You never get the child's `LayerRun`.

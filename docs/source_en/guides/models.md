@@ -87,6 +87,10 @@ every smoke run — see [the development workflow](../development/workflow.md).
 Check the report's `retried` count and total backoff. Inspect individual
 model `usage` events for `attempts` and `retry_wait_s`.
 
+Cancelling a call stops the built-in provider's retry loop, including any
+backoff wait. An HTTP request already sent may still complete and incur
+charges. Check the provider's records for those calls.
+
 ## Token accounting
 
 The stream reader treats EOF before `finish_reason` or `[DONE]` as a

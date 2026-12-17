@@ -49,7 +49,12 @@ primary_metric("reward", suite="heldout")   # from a named one
 by it. The runtime computes `objective_x` at the end for reports and authorized
 parents. `stop_when` receives the released X views directly.
 
-Returning `None` means "not comparable"; `retain_best` skips such candidates.
+With multiple suites on the same channel, specify `suite=` explicitly.
+If that suite fails, the objective stays unscored even if another suite succeeds.
+
+Return `None` for an incomparable candidate. The runtime also treats a non-finite
+objective as `None`, and `retain_best` skips it. A suite that returns a NaN or
+infinite metric produces an `eval.failed` event. Other suites can still succeed.
 
 ## Retention: what survives
 

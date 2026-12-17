@@ -107,6 +107,11 @@ Unstable names show up as a fan of single-point curves.
 
 ## Reading the log directly
 
+The context methods `log`, `metric` and `heartbeat` preserve custom fields
+that conflict with event metadata under `user_fields`. For example,
+`ctx.heartbeat(seq="epoch-2")` records the label in `event["user_fields"]["seq"]`
+and keeps `event["seq"]` as the journal sequence number.
+
 ```python
 from itertools import islice
 from recurva import Store

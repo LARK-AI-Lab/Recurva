@@ -188,19 +188,26 @@ def feedback_metrics(
     return {name: {"metrics": dict(r.metrics)} for name, r in x.items()}
 
 
-def primary_metric(name: str, suite: str | None = None) -> Objective:
-    """Default objective: one declared metric (from one suite, or the only suite)."""
+@dataclass(frozen=True)
+class _PrimaryMetric:
+    name: str
+    suite: str | None
 
-    def objective(records: Mapping[str, EvaluationRecord]) -> float | None:
+    def __call__(self, records: Mapping[str, EvaluationRecord]) -> float | None:
         if not records:
             return None
-        rec = records.get(suite) if suite is not None else next(iter(records.values()))
+        if self.suite is None and len(records) > 1:
+            raise ValueError("primary_metric requires suite= when multiple suites are present")
+        rec = records.get(self.suite) if self.suite is not None else next(iter(records.values()))
         if rec is None:
             return None
-        value = rec.metrics.get(name)
-        return None if value is None else float(value)
+        value = rec.metrics.get(self.name)
+        return float(value) if value is not None and math.isfinite(value) else None
 
-    return objective
+
+def primary_metric(name: str, suite: str | None = None) -> Objective:
+    """Select a metric from a named suite, or from the only declared suite."""
+    return _PrimaryMetric(name, suite)
 
 
 # ---------------------------------------------------------------------------
@@ -227,7 +234,7 @@ def retain_none(scored: Sequence[Scored], baseline: float | None) -> list[str]:
 
 def retain_best(scored: Sequence[Scored], baseline: float | None) -> list[str]:
     """Default: keep the single best Y objective if it beats the baseline."""
-    valid = [s for s in scored if s.objective is not None]
+    valid = [s for s in scored if s.objective is not None and math.isfinite(s.objective)]
     if not valid:
         return []
     best = max(valid, key=lambda s: s.objective)  # type: ignore[arg-type,return-value]
@@ -379,6 +386,17 @@ class LayerDefinition:
             raise ValueError(
                 f"layer {self.name!r}: Y suites need objective_y (e.g. primary_metric)"
             )
+        for role, suites, objective in (
+            ("x", self.x, self.objective_x),
+            ("y", self.y, self.objective_y),
+        ):
+            if isinstance(objective, _PrimaryMetric):
+                if objective.suite is None and len(suites) > 1:
+                    raise ValueError(
+                        f"objective_{role}: primary_metric requires suite= for multiple suites"
+                    )
+                if objective.suite is not None and objective.suite not in suites:
+                    raise ValueError(f"objective_{role}: unknown suite {objective.suite!r}")
         if self.controls.max_steps < 1:
             raise ValueError(f"layer {self.name!r}: max_steps must be >= 1")
         for name, inner in self.inner.items():

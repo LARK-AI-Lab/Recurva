@@ -27,7 +27,10 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import math
+import os
 import signal
+import threading
 import time
 import traceback
 from collections.abc import Callable, Mapping
@@ -38,7 +41,7 @@ from . import journal
 from .budget import Account, BudgetExceeded, merge_limits
 from .models import ModelProvider
 from .sdk import EvalContext, RunContext, StepContext
-from .store import Snapshot, Store
+from .store import Snapshot, Store, event_json
 from .types import (
     Abort,
     ChildView,
@@ -52,6 +55,17 @@ from .types import (
     RunStatus,
     Scored,
 )
+
+# Signal handlers belong to the process. Overlapping experiments on the main
+# thread share one handler until the last run has released it.
+_active: set[Experiment] = set()
+_previous: dict[signal.Signals, Any] = {}
+
+
+def _interrupt_all(signum: int, frame: Any) -> None:
+    for exp in tuple(_active):
+        if exp._loop is not None:
+            exp._loop.call_soon_threadsafe(exp.interrupt)
 
 
 class Experiment:
@@ -157,13 +171,13 @@ class Experiment:
         )
         self._root = run
         self._loop = asyncio.get_running_loop()
-        installed = self._install_signal_handlers()
+        self._install_signal_handlers()
         started, store_before = time.monotonic(), self.store.busy_s
         try:
             result = await run.start()
         finally:
             self._loop = None
-            self._remove_signal_handlers(installed)
+            self._remove_signal_handlers()
         wall = time.monotonic() - started
         store_s = self.store.busy_s - store_before
         self.store.emit(
@@ -180,23 +194,25 @@ class Experiment:
         )
         return result
 
-    def _install_signal_handlers(self) -> list[signal.Signals]:
-        installed: list[signal.Signals] = []
-        try:
-            loop = asyncio.get_running_loop()
-            for sig in (signal.SIGINT, signal.SIGTERM):
-                loop.add_signal_handler(sig, self.interrupt)
-                installed.append(sig)
-        except (NotImplementedError, RuntimeError, ValueError):
-            pass  # not the main thread / unsupported platform
-        return installed
-
-    def _remove_signal_handlers(self, installed: list[signal.Signals]) -> None:
-        if not installed:
+    def _install_signal_handlers(self) -> None:
+        if os.name != "posix" or threading.current_thread() is not threading.main_thread():
             return
-        loop = asyncio.get_running_loop()
-        for sig in installed:
-            loop.remove_signal_handler(sig)
+        if not _active:
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                previous = signal.getsignal(sig)
+                if previous is not None and previous != signal.SIG_IGN:
+                    _previous[sig] = signal.signal(sig, _interrupt_all)
+        _active.add(self)
+
+    def _remove_signal_handlers(self) -> None:
+        if self not in _active:
+            return
+        _active.remove(self)
+        if not _active:
+            for sig, previous in _previous.items():
+                if signal.getsignal(sig) is _interrupt_all:
+                    signal.signal(sig, previous)
+            _previous.clear()
 
     # -- nesting -----------------------------------------------------------------
 
@@ -368,6 +384,8 @@ class _Run:
         self.x_tasks: dict[str, asyncio.Task[None]] = {}
         self.y_tasks: dict[str, asyncio.Task[None]] = {}
         self.exec_tasks: dict[str, asyncio.Task[Any]] = {}
+        self.sync_calls: set[asyncio.Task[Any]] = set()
+        self.closing = False
         self.exec_logged: dict[str, Snapshot] = dict(prior.executions) if prior else {}
         self.outputs: dict[str, Any] = {}
         self.steps = 0
@@ -435,7 +453,8 @@ class _Run:
             return
         self.exhausted = exc
         self.emit("budget.exhausted", dimension=exc.dimension, message=str(exc))
-        if self.task is not None and self.task is not asyncio.current_task():
+        # A child's cleanup can itself incur charges. Let settlement finish.
+        if not self.closing and self.task is not None and self.task is not asyncio.current_task():
             if not self.task.cancelling():
                 self.task.cancel()
 
@@ -461,6 +480,7 @@ class _Run:
             # Our caller was cancelled: cancel this run (and its subtree) too.
             if not self.task.cancelling():
                 self.task.cancel()
+            await asyncio.gather(self.task, return_exceptions=True)
             raise
 
     async def _main(self) -> RunResult:
@@ -511,6 +531,8 @@ class _Run:
             await self._drain()
             if hasattr(self.method, "finalize"):
                 await self.method.finalize(RunContext(self))
+            # A failed evaluator may leave a shielded execution or child without a waiter.
+            await self._cancel_pending()
             self.account.check()
         except asyncio.CancelledError:
             await self._cancel_pending()
@@ -539,6 +561,8 @@ class _Run:
         finally:
             if deadline is not None:
                 deadline.cancel()
+        if self.exhausted is not None:
+            status, error = "budget_exhausted", str(self.exhausted)
         try:
             result = self._result(status, error)
         except Exception as exc:  # User-supplied objectives and retention policies can fail.
@@ -594,7 +618,9 @@ class _Run:
             if pending:
                 await asyncio.gather(*pending)
         stop_when = self.defn.controls.stop_when
-        stop = prior.committed.get(last, False) or bool(stop_when and stop_when(list(self.views)))
+        stop = prior.committed.get(last, False) or bool(
+            last and stop_when and stop_when(list(self.views))
+        )
         return last + 1, stop
 
     def _in_exhausted_subtree(self) -> bool:
@@ -668,6 +694,9 @@ class _Run:
             unknown = set(cand.targets) - set(self.base)
             if unknown:
                 raise KeyError(f"candidate changes undeclared targets: {sorted(unknown)}")
+            for name, snap in cand.targets.items():
+                if not isinstance(snap, Snapshot):
+                    raise TypeError(f"candidate target {name!r} must be a Snapshot")
             for name, check in self.defn.mutation_boundary.items():
                 if name in cand.targets:
                     violation = check(self.base[name], cand.targets[name])
@@ -686,9 +715,13 @@ class _Run:
                 metadata=dict(cand.metadata),
                 main=cand.main or single,
             )
+            # Validate nested metadata with the same encoder used by the journal.
+            event_json(cc.to_json())
+            out.append(cc)
+        # A rejected batch must not expose a prefix to observers or evaluators.
+        for cc in out:
             self.candidates.append(cc)
             self.by_id[cc.id] = cc
-            out.append(cc)
             self.emit("commit", step=step, candidate=cc.to_json())
             if self.defn.x:
                 self.x_tasks[cc.id] = asyncio.ensure_future(self._evaluate(cc, "x"))
@@ -710,6 +743,8 @@ class _Run:
                 self.emit("eval.started", candidate=cand.id, role=role, suite=name, sealed=sealed)
                 try:
                     record = await evaluator.evaluate(cand, EvalContext(self, cand, role, name))
+                    if not all(math.isfinite(value) for value in record.metrics.values()):
+                        raise ValueError("evaluation metrics must be finite")
                 except (asyncio.CancelledError, BudgetExceeded):
                     raise
                 except Exception as exc:  # noqa: BLE001
@@ -801,8 +836,10 @@ class _Run:
 
     async def _cancel_pending(self) -> None:
         """Cancel unfinished evaluations and child runs; retrieve every outcome."""
+        self.closing = True
         tasks: list[asyncio.Future[Any]] = [*self.x_tasks.values(), *self.y_tasks.values()]
         tasks += list(self.exec_tasks.values())
+        tasks += list(self.sync_calls)
         tasks += [c.task for c in self.children if c.task is not None]
         for t in tasks:
             if not t.done() and not (isinstance(t, asyncio.Task) and t.cancelling()):
@@ -829,6 +866,10 @@ class _Run:
             for c in self.candidates
         }
         retained: list[str] = []
+        for objectives in (ox, oy):
+            for cid, value in objectives.items():
+                if value is not None and not math.isfinite(value):
+                    objectives[cid] = None
         if score and defn.y and status in ("completed", "stopped"):
             scored = [Scored(c, oy[c.id]) for c in self.candidates]
             retained = list(defn.retention(scored, None))

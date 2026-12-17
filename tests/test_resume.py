@@ -308,3 +308,56 @@ async def test_resumed_budget_includes_completed_descendants(tmp_path):
         e["amounts"].get("evaluations", 0) for e in exp.store.events() if e["type"] == "usage"
     )
     assert resumed.cost["evaluations"] == count > 30
+
+
+async def test_resume_before_first_commit_does_not_check_empty_feedback(tmp_path):
+    import asyncio
+
+    exp = Experiment(tmp_path)
+    first = True
+
+    class Interrupted(MethodBase):
+        async def step(self, ctx):
+            nonlocal first
+            if first:
+                first = False
+                exp.interrupt()
+                await asyncio.sleep(0)
+            return Commit([Candidate({})])
+
+    class Grade:
+        async def evaluate(self, cand, ctx):
+            return EvaluationRecord(metrics={"ok": 1})
+
+    definition = LayerDefinition(
+        "first",
+        {},
+        Interrupted,
+        x={"x": Grade()},
+        controls=Controls(stop_when=lambda views: all(v.failed for v in views)),
+    )
+    assert (await exp.run(definition)).status == "cancelled"
+    result = await exp.run(definition, resume=True)
+    assert result.status == "completed" and len(result.candidates) == 1
+
+
+async def test_observation_fields_cannot_overwrite_event_metadata(tmp_path):
+    class Log(MethodBase):
+        async def step(self, ctx):
+            ctx.heartbeat(seq="epoch-2", t="yesterday", layer="progress", sealed=True)
+            ctx.log("hello", type="run.finished")
+            ctx.metric("score", 1, seq=-1)
+            return Commit([])
+
+    definition = LayerDefinition("log", {}, Log)
+    exp = Experiment(tmp_path)
+    result = await exp.run(definition)
+    assert result.status == "completed"
+    events = list(exp.store.events())
+    assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
+    assert all(isinstance(e["t"], float) for e in events)
+    assert [e["message"] for e in events if e["type"] == "log"] == ["hello"]
+    heartbeat = next(e for e in events if e["type"] == "heartbeat")
+    assert heartbeat["layer"] == "log" and not heartbeat["sealed"]
+    assert heartbeat["user_fields"]["seq"] == "epoch-2"
+    assert await exp.run(definition, resume=True) == result

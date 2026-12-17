@@ -83,3 +83,21 @@ def test_sigterm_interrupts_and_resume_completes(tmp_path: Path):
         timeout=60,
     )
     assert "STATUS completed 3" in done.stdout, done.stderr
+
+
+async def test_host_signal_handler_survives_experiment(tmp_path):
+    from recurva import Commit, Experiment, LayerDefinition, MethodBase
+
+    class Done(MethodBase):
+        async def step(self, ctx):
+            return Commit([])
+
+    def host_handler(signum, frame):
+        pass
+
+    old = signal.signal(signal.SIGTERM, host_handler)
+    try:
+        await Experiment(tmp_path).run(LayerDefinition("signal", {}, Done))
+        assert signal.getsignal(signal.SIGTERM) is host_handler
+    finally:
+        signal.signal(signal.SIGTERM, old)

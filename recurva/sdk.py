@@ -30,6 +30,16 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
+_RESERVED = {"seq", "t", "type", "type_", "run", "layer", "depth", "sealed", "user_fields"}
+
+
+def _observation_fields(fields: dict[str, Any]) -> dict[str, Any]:
+    """Preserve application fields without letting them change journal metadata."""
+    conflicts = fields.keys() & _RESERVED
+    if conflicts:
+        fields["user_fields"] = {key: fields.pop(key) for key in conflicts}
+    return fields
+
 
 class _Common:
     """Shared by every context: storage, models, logging, usage."""
@@ -126,7 +136,7 @@ class _Common:
         self._run.charge(amounts, source=source, sealed=self._seal(sealed), **self._where())
 
     def log(self, message: str = "", **fields: Any) -> None:
-        self._run.emit("log", message=message, sealed=self._sealed, **fields)
+        self._run.emit("log", message=message, sealed=self._sealed, **_observation_fields(fields))
 
     def metric(self, name: str, value: float, **fields: Any) -> None:
         """A custom curve point (run, layer, step, name, value).
@@ -135,12 +145,12 @@ class _Common:
         candidate's Step). Use "/" in ``name`` to group curves, e.g.
         ``ctx.metric("harness/always_on_chars", n)``.
         """
-        point = {**self._where(), **fields}
+        point = {**self._where(), **_observation_fields(fields)}
         self._run.emit("metric", name=name, value=float(value), sealed=self._sealed, **point)
 
     def heartbeat(self, **progress: Any) -> None:
         """Liveness/progress signal for long work; replaces wall-clock timeouts."""
-        self._run.emit("heartbeat", sealed=self._sealed, **progress)
+        self._run.emit("heartbeat", sealed=self._sealed, **_observation_fields(progress))
 
     @property
     def _sealed(self) -> bool:
@@ -178,8 +188,23 @@ class SyncModel:
             running = None
         if running is loop:
             raise RuntimeError("SyncModel blocks: use `await ctx.chat(...)` on the event loop")
-        coro = self._ctx.chat(messages, model=self.model, sealed=self._sealed, **kwargs)
+        coro = self._call(messages, kwargs)
         return asyncio.run_coroutine_threadsafe(coro, loop).result()
+
+    async def _call(
+        self, messages: Sequence[Mapping[str, Any]], kwargs: dict[str, Any]
+    ) -> ChatResponse:
+        # run_coroutine_threadsafe creates a task outside the caller's cancellation tree.
+        run = self._ctx._run
+        if run.closing:
+            raise asyncio.CancelledError
+        task = asyncio.current_task()
+        assert task is not None
+        run.sync_calls.add(task)
+        try:
+            return await self._ctx.chat(messages, model=self.model, sealed=self._sealed, **kwargs)
+        finally:
+            run.sync_calls.discard(task)
 
 
 class Targets:
@@ -268,7 +293,16 @@ class Children:
         )
 
     async def gather(self, *calls: Awaitable[T]) -> list[T]:
-        return list(await asyncio.gather(*calls))
+        """Preserve input order and finish sibling cleanup before propagating failure."""
+        tasks = [asyncio.ensure_future(call) for call in calls]
+        try:
+            return list(await asyncio.gather(*tasks))
+        except BaseException:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
 
 
 class Checkpoint:
