@@ -15,6 +15,7 @@ dist/
 .coverage
 .artifacts/
 .env
+*.env
 
 # Claude Code: skills are shared (tracked); everything else here is local runtime state
 .claude/*

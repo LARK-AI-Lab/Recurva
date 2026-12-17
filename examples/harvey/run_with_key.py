@@ -1,4 +1,4 @@
-"""Run a fixed Harvey dev spec on the team's Recurva layers using provider quota."""
+"""Run or resume one Harvey arm using provider quota."""
 
 import argparse
 import asyncio
@@ -19,6 +19,7 @@ from examples.harvey.author_trajectory import (
 )
 from examples.harvey.lab_executor import LabExecutor
 from examples.harvey.online.planner import StreamConfig, digest
+from examples.harvey.paths import task_data_root
 from examples.harvey.run_pilot import source_hashes
 from examples.harvey.team_experiment import HarveyExperiment, actor_tasks
 
@@ -45,7 +46,7 @@ async def run(
     resolved_split = split or spec.get("split", "dev")
     tasks = actor_tasks(
         stream,
-        project / ".runtime/harvey-harness2-data-20261112-001",
+        task_data_root(project),
         project / "downstreams/tasks/docs/harvey-harness2/split.lock.json",
         resolved_split,
     )
@@ -120,18 +121,7 @@ async def run(
                 "request": models["improver"].byte_limit,
             }
     executor = LabExecutor(run_path / "attempts", cfg, package, renderer=renderer)
-    if resume and (run_path / "declaration.json").is_file():
-        prior_decl = json.loads((run_path / "declaration.json").read_text())
-        prior_exec = prior_decl.get("execution", {})
-        resumable_keys = ("operator_sources", "source")
-        changed = {k: identity[k] for k in resumable_keys if prior_exec.get(k) != identity.get(k)}
-        if changed and {k: v for k, v in prior_exec.items() if k not in resumable_keys} == {
-            k: v for k, v in identity.items() if k not in resumable_keys
-        }:
-            with (run_path / "transport-resumes.jsonl").open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(changed, sort_keys=True) + "\n")
-            for k in changed:
-                identity[k] = prior_exec[k]
+    # HarveyExperiment compares this identity with the immutable declaration on resume.
     experiment = HarveyExperiment(
         run_path,
         stream,

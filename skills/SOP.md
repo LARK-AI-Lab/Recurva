@@ -1,8 +1,3 @@
----
-name: rsi-sop
-description: The seven-node procedure for building a recursive self-improvement algorithm on Recurva, from framing through analysis. Routes to one skill per node and defines the gate that ends each node.
----
-
 # Recurva SOP
 
 You are helping someone build an RSI algorithm on this runtime. Work through
@@ -19,8 +14,9 @@ Gates exist because every one of them has been violated here at real cost.
    that it passed.
 4. If a gate fails, go back a node. Do not work around it.
 
-Read [`recipes/README.md`](../recipes/README.md) before node 1 if you have not.
-It is the methodology these skills assume.
+Start node 1 with the [recipe guide](../docs/source_en/recipes/index.md)
+or [the recipe README](../recipes/README.md). Run repository commands
+from the checkout root with the project's Python environment active.
 
 ## The nodes
 
@@ -29,9 +25,10 @@ It is the methodology these skills assume.
 Decide what each layer optimizes, which of the four recipe patterns fits, what
 X and Y are, and who consumes Y.
 
-**Gate:** you can name, in one sentence each, what X is, what Y is, who reads Y,
-and what claim the experiment will be able to support. If Y has no consumer
-outside the layer that produces it, the design is not finished.
+**Gate:** identify X, Y, the consumer of each declared Y and the supported
+claim. If no one will use a score, remove that Y or specify its use. For a
+layer without Y, mark its output unverified and describe how to assess it
+independently.
 
 ### 2 — Define the layer → [`02-define-layer`](02-define-layer/SKILL.md)
 
@@ -47,9 +44,9 @@ default you can say why the default is right. Defaults that bite: `max_steps=1`,
 Write the Method, the Evaluators, and an Executor if one execution feeds both X
 and Y.
 
-**Gate:** the Method reads nothing but `ctx.feedback.views()`, `ctx.targets` and
-`ctx.params`. Grep the Method for any path to a Y suite. A Method that can see Y
-invalidates the experiment, and the runtime will not stop you.
+**Gate:** trace every Method input to its source and check that this layer's
+Y stays sealed. Review feedback, artifacts, child permissions and side channels.
+With X fixed, changing only Y must leave deterministic proposals unchanged.
 
 ### 4 — Smoke run → [`04-smoke-run`](04-smoke-run/SKILL.md)
 
@@ -88,6 +85,6 @@ stronger than the interval allows.
 **X is what the Method sees; Y is sealed from it.** This is the whole
 discipline. Every other rule here is downstream of it.
 
-**The event log is the record.** Do not transcribe numbers by hand into a
-report. Use `python -m recurva.report <run> --csv metrics.csv` to extract
-metrics, then keep the analysis script alongside the run configuration.
+**The event log is the record.** Generate reports from it. Use CSV for metric
+points and `eval.finished` cases or per-repeat summaries for paired estimates.
+Keep the analysis script alongside the run configuration.

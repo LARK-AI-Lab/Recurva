@@ -10,7 +10,10 @@ The [examples](../examples/) combine these patterns in complete benchmark
 experiments. For example, [Harness² on WorkBuddy-Bench Office](../examples/harness2/)
 combines test-time adaptation with an experience library.
 
-Run a recipe from the repository root. All four run in seconds without a model or Docker.
+Run a recipe from the repository root with a fresh output directory. All four
+run in seconds without a model or Docker. A failed, cancelled or budget-exhausted
+run exits with a nonzero status. Check `eval.failed` and `run.error` in
+`events.jsonl` for details.
 
 ```bash
 .venv/bin/python -m recipes.single_layer_search.recipe --out /tmp/r1
@@ -26,8 +29,8 @@ policy, or an authorized parent evaluator can use Y.
 | Who uses Y | When | How to configure it |
 |---|---|---|
 | Developer and retention policy | The root layer has no parent. | Set `y=`, `objective_y=`, and `retention=` on the layer. Inspect Y in the report or event log. |
-| Trusted parent evaluator | The parent evaluates its own candidate by running a child on a set of tasks. | Include `"y"` in `NestingPolicy(observe=...)`. The evaluator reads the child result from `ctx.children.run(...)`. |
-| Child retention policy | The parent needs the selected candidate IDs while scores stay sealed. | Configure `retention=` on the child and grant the parent only `observe={"retained"}`. |
+| Trusted parent evaluator | The parent evaluates its own candidate by running a child on a set of tasks. | Set `NestingPolicy(observe=frozenset({"status", "retained", "y"}))`. The evaluator reads the child result from `ctx.children.run(...)`. |
+| Child retention policy | The parent needs selected IDs and the top candidate's targets while scores stay sealed. | Configure `retention=` on the child and grant the parent only `observe={"retained"}`. |
 
 Access to child Y does not automatically define the parent's X or Y. To test
 whether a change to the improvement method transfers, give the parent its own
@@ -49,8 +52,10 @@ EvaluationRecord
 
 - **X** passes through the feedback policy. The method reads the resulting
   views via `ctx.feedback.views()`.
-- **Y** stays sealed in full. Developers, retention policies, and authorized
-  parent evaluators can inspect it.
+- **Y** stays hidden from the method. Developers can inspect the full record.
+  Retention receives candidate identities and scalar objectives. An authorized
+  parent with `observe={"y"}` receives per-suite metrics and `objective_y`.
+  Cases, diagnostics and artifacts stay out of that projection.
 - **X can provide evidence without a score.** For example, the inner method
   in Harness² uses trajectories and deliverables. Its X metrics can be empty
   or limited to process statistics.
@@ -66,7 +71,10 @@ EvaluationRecord
 | [Single-layer search](single_layer_search/) | 1 | Training score and individual errors | Held-out case score | Developer and `retain_best` | Improvement on held-out cases |
 | [Test-time adaptation](test_time_adaptation/) | 1 | Output and trace from one instance | Grade on that same instance | Developer only, with `retain_none` | Improvement on that instance |
 | [Accumulation](accumulation/) | 2 | The outer layer receives the adopted candidate and lesson | No outer Y | None at the outer layer | Library growth. Its effect on performance remains unverified. |
-| [Meta-optimization](meta_optimization/) | 2 | Outer X aggregates child Y on training tasks | Outer Y measures the same settings on held-out tasks | Developer and outer `retain_best` | Whether the improvement strategy transfers to new tasks |
+| [Meta-optimization](meta_optimization/) | 2 | Outer X aggregates child Y on training tasks | Outer Y measures the same settings on held-out tasks | Developer and outer `retain_complete` | How strategies compare on validation tasks |
+
+When Y selects the winner, it serves as validation. Compare the winner and
+baseline on fresh test data before claiming a general improvement.
 
 The original Harness² design pairs an inner adaptation loop with an outer
 accumulation loop. The [Office variants](../examples/harness2/README.md#choose-a-variant)
@@ -117,6 +125,7 @@ layer_0/task-2_t1/                Inner run for task t1
   layer_0/objective_y/...
   layer_0/basics/...
   layer_0/usage_cumulative/<dimension>
+  layer_0/usage_subtree_cumulative/<dimension>
   layer_0/custom/<name>
   layer_0/custom_sealed/<name>
 ```
@@ -139,9 +148,10 @@ main by default. Each commit can have at most one main candidate.
 | `basics/step_seconds` | Time spent on each method step |
 | `basics/candidates` | Candidates submitted per step |
 | `basics/input_tokens`, `output_tokens`, `cost_usd`, `model_calls` | Usage attributed to each step, including candidate evaluations. Each tag uses the `basics/` prefix. |
-| `basics/child_runs` | Child runs launched per step |
+| `basics/child_runs` | New child start attempts per step, including attempts blocked by a budget |
 | `basics/evaluations` | Evaluations per step |
-| `usage_cumulative/*` | Running totals for tokens, cost, and other usage dimensions |
+| `usage_cumulative/*` | Local usage by event sequence |
+| `usage_subtree_cumulative/*` | Usage including descendants by event sequence |
 
 ### Custom metrics
 
@@ -157,8 +167,9 @@ submitted the candidate. Override either with `step=...`. Metrics go to
 `layer_L/custom/<name>`. Recurva automatically seals metrics from Y evaluators
 and exports them under `layer_L/custom_sealed/<name>`.
 
-Each recipe shows a custom metric. Harness² also records harness size, improver
-success rates and turns, score-blind selection results, and library size.
+For measurements that vary by candidate, return a metric in the evaluator's
+`EvaluationRecord`. Meta-optimization uses this for `inner_delivered_y_spread`
+so each candidate has its own curve and CSV rows.
 
 ## Recipe conventions
 

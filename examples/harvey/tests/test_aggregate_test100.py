@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -7,18 +8,11 @@ from xml.etree import ElementTree
 import pytest
 
 from examples.harvey import aggregate_test100 as report
-from examples.harvey import grade_pilot, run_test100
+from examples.harvey import grade_pilot, prepare_test100, run_test100
 from examples.harvey.author_trajectory import COMPACT_FORMAT
 from examples.harvey.online.planner import digest
 from recurva.store import Store
 
-ORDERS_PATH = Path("downstreams/tasks/docs/harvey-harness2/stream-orders.json")
-# The Harvey task data lives outside this repository; skip when it is not checked out.
-PROJECT = next(
-    (root for root in Path(__file__).resolve().parents if (root / ORDERS_PATH).is_file()), None
-)
-if PROJECT is None:
-    pytest.skip(f"requires the Harvey task checkout ({ORDERS_PATH})", allow_module_level=True)
 SVG_NS = {"svg": "http://www.w3.org/2000/svg"}
 OLD_VERSION = {
     "source": digest("old-source"),
@@ -42,9 +36,21 @@ def comparison(tmp_path, monkeypatch):
     grades = root / "graded"
     specs.mkdir(parents=True)
     grades.mkdir()
-    source = PROJECT / ORDERS_PATH
-    order = json.loads(source.read_text())["orders"][0]
-    areas = order["within_domain_order"]
+    # Exercise the full registered-plan checks without distributing Harvey tasks.
+    areas = {
+        f"area-{i:02}": [f"area-{i:02}/task-{j}" for j in range(5 if i < 4 else 4)]
+        for i in range(24)
+    }
+    ids = [task for tasks in areas.values() for task in tasks]
+    order = {"seed": 42, "within_domain_order": areas, "order": ids, "order_sha256": digest(ids)}
+    locks = tmp_path / "downstreams/tasks/docs/harvey-harness2"
+    locks.mkdir(parents=True)
+    split = locks / "split.lock.json"
+    orders = locks / "stream-orders.json"
+    _write_json(split, {"test": ids, "dev": [f"dev/{i}" for i in range(24)]})
+    _write_json(orders, {"orders": [order]})
+    monkeypatch.setattr(report, "SPLIT_SHA256", hashlib.sha256(split.read_bytes()).hexdigest())
+    monkeypatch.setattr(report, "ORDERS_SHA256", hashlib.sha256(orders.read_bytes()).hexdigest())
     _write_json(
         specs / "manifest.json",
         {
@@ -145,17 +151,18 @@ def comparison(tmp_path, monkeypatch):
     return root, order, entries, results
 
 
-def _selected_grade_args(root, areas, output):
+def _grade_args(root, areas, output, *, selected=True):
     args = [
         "--project",
-        str(PROJECT),
+        str(root.parent),
         "--specs",
         str(root / "specs"),
         "--output",
         str(output),
-        "--grade-selected",
         "--provider-quota",
     ]
+    if selected:
+        args.append("--grade-selected")
     for area in areas:
         args.extend(("--cohort", f"{area}={root / area}"))
     return args
@@ -190,16 +197,19 @@ def _mixed_pair(root, area, resumes):
         )
 
 
-@pytest.mark.parametrize("allow_mixed", (False, True))
-def test_selected_grading_uses_only_four_registered_sealed_pairs(
+@pytest.mark.parametrize(("selected", "allow_mixed"), [(True, False), (True, True), (False, False)])
+def test_grading_uses_exactly_the_registered_sealed_pairs(
     comparison,
     tmp_path,
     monkeypatch,
+    selected,
     allow_mixed,
 ):
     root, order, entries, results = comparison
     first_area = order["order"][0].split("/", 1)[0]
-    areas = sorted(list(dict.fromkeys((first_area, *order["within_domain_order"])))[:4])
+    areas = sorted(order["within_domain_order"])
+    if selected:
+        areas = sorted(list(dict.fromkeys((first_area, *areas)))[:4])
     for area in order["within_domain_order"].keys() - set(areas):
         for arm in report.ARMS:
             (root / area / arm / "sealed.json").unlink()
@@ -225,10 +235,10 @@ def test_selected_grading_uses_only_four_registered_sealed_pairs(
     monkeypatch.setattr(grade_pilot.subprocess, "run", run_judge)
     monkeypatch.setattr(grade_pilot, "audit_harnesses", lambda root: [])
     monkeypatch.setattr(grade_pilot, "audit_transfer", lambda root: {})
-    output = tmp_path / "graded-four-areas"
+    output = tmp_path / "fresh-grades"
     official = root / "graded/inputs.json"
     official_before = official.read_bytes()
-    args = _selected_grade_args(root, areas, output)
+    args = _grade_args(root, areas, output, selected=selected)
     if allow_mixed:
         _mixed_pair(root, first_area, [(NEW_VERSION, True)])
         args.append("--allow-mixed-versions")
@@ -283,7 +293,7 @@ def test_mixed_pair_requires_recorded_exact_worked_version(comparison, resumes, 
 
     with pytest.raises(ValueError, match=message):
         report.read_selected_seals(
-            PROJECT, root / "specs", {area: root / area}, allow_mixed_versions=True
+            root.parent, root / "specs", {area: root / area}, allow_mixed_versions=True
         )
 
 
@@ -292,9 +302,9 @@ def test_mixed_pair_keeps_model_settings_and_full_comparison_strict(comparison):
     area = next(iter(order["within_domain_order"]))
     _mixed_pair(root, area, [(NEW_VERSION, True)])
     with pytest.raises(ValueError, match="arms used different execution settings"):
-        report.read_selected_seals(PROJECT, root / "specs", {area: root / area})
+        report.read_selected_seals(root.parent, root / "specs", {area: root / area})
     with pytest.raises(ValueError, match="arms used different execution settings"):
-        report.aggregate(PROJECT, root)
+        report.aggregate(root.parent, root)
 
     spec_path = root / "specs" / area / f"{area}-h2-rear-k1.spec.json"
     spec = json.loads(spec_path.read_text())
@@ -306,8 +316,97 @@ def test_mixed_pair_keeps_model_settings_and_full_comparison_strict(comparison):
     _write_json(path, declaration)
     with pytest.raises(ValueError, match="Spec uses different comparison settings"):
         report.read_selected_seals(
-            PROJECT, root / "specs", {area: root / area}, allow_mixed_versions=True
+            root.parent, root / "specs", {area: root / area}, allow_mixed_versions=True
         )
+
+
+def test_matching_declarations_do_not_hide_a_changed_resume(comparison):
+    root, order, _, _ = comparison
+    area = next(iter(order["within_domain_order"]))
+    h2 = root / area / "h2-rear-k1/declaration.json"
+    original = h2.read_bytes()
+    _mixed_pair(root, area, [(NEW_VERSION, True)])
+    h2.write_bytes(original)
+    cohorts = {area: root / area}
+    with pytest.raises(ValueError, match="different execution settings"):
+        report.aggregate(root.parent, root)
+    with pytest.raises(ValueError, match="different execution settings"):
+        report.read_selected_seals(root.parent, root / "specs", cohorts)
+    _, _, versions = report.read_selected_seals(
+        root.parent, root / "specs", cohorts, allow_mixed_versions=True
+    )
+    assert versions["mixed_versions"]
+
+
+@pytest.mark.parametrize("change", ["orders", "spec", "missing_manifest"])
+def test_full_grading_checks_the_registered_plan_before_dispatch(comparison, monkeypatch, change):
+    root, order, _, _ = comparison
+    areas = list(order["within_domain_order"])
+    output = root / "fresh"
+    args = _grade_args(root, areas, output, selected=False)
+    if change == "orders":
+        path = root.parent / "downstreams/tasks/docs/harvey-harness2/stream-orders.json"
+        path.write_bytes(path.read_bytes() + b"\n")
+        message = "pinned SHA-256"
+    elif change == "missing_manifest":
+        (root / "specs/manifest.json").unlink()
+        message = "requires a registered"
+    else:
+        # Even two internally consistent seals must follow the pinned order.
+        area = areas[-1]
+        for arm in report.ARMS:
+            path = root / "specs" / area / f"{area}-{arm}.spec.json"
+            spec = json.loads(path.read_text())
+            spec["stream"]["task_ids"].reverse()
+            spec["stream"]["order_digest"] = digest(spec["stream"]["task_ids"])
+            _write_json(path, spec)
+            declaration = root / area / arm / "declaration.json"
+            decl = json.loads(declaration.read_text())
+            decl["config"] = spec["stream"]
+            decl["execution"]["spec_digest"] = digest(spec)
+            _write_json(declaration, decl)
+            seal_path = root / area / arm / "sealed.json"
+            seal = json.loads(seal_path.read_text())
+            seal["tasks"].reverse()
+            _write_json(seal_path, seal)
+        message = "differs from the registered order"
+    monkeypatch.setattr(
+        grade_pilot.subprocess, "run", lambda *a, **kw: pytest.fail("judge started")
+    )
+    with pytest.raises(ValueError, match=message):
+        grade_pilot.main(args)
+    assert not output.exists()
+
+
+def test_invalid_order_is_rejected_before_preparing_specs_or_running_arms(comparison, monkeypatch):
+    root, order, _, _ = comparison
+    path = root.parent / "downstreams/tasks/docs/harvey-harness2/stream-orders.json"
+    path.write_bytes(path.read_bytes() + b"\n")
+    area = next(iter(order["within_domain_order"]))
+    template = root / "specs" / area / f"{area}-base.spec.json"
+    with pytest.raises(ValueError, match="pinned SHA-256"):
+        prepare_test100.build_specs(root.parent, template, root / "new")
+    assert not (root / "new").exists()
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_test100",
+            "--project",
+            str(root.parent),
+            "--specs",
+            str(root / "specs"),
+            "--out",
+            str(root / "new"),
+            "--primary-env",
+            "primary",
+            "--second-env",
+            "second",
+        ],
+    )
+    monkeypatch.setattr(run_test100, "dotenv_values", lambda _: pytest.fail("read credentials"))
+    with pytest.raises(ValueError, match="pinned SHA-256"):
+        run_test100.main()
 
 
 def test_run_test100_passes_mixed_flag_only_when_selected(comparison, monkeypatch):
@@ -316,7 +415,7 @@ def test_run_test100_passes_mixed_flag_only_when_selected(comparison, monkeypatc
     args = [
         "run_test100",
         "--project",
-        str(PROJECT),
+        str(root.parent),
         "--specs",
         str(root / "specs"),
         "--out",
@@ -410,7 +509,7 @@ def test_selected_grading_validates_every_input_before_starting(
 
     monkeypatch.setattr(grade_pilot.subprocess, "run", unexpected_judge)
     with pytest.raises(ValueError, match=message):
-        grade_pilot.main(_selected_grade_args(root, areas, output))
+        grade_pilot.main(_grade_args(root, areas, output))
     assert not output.exists()
 
 
@@ -421,13 +520,13 @@ def test_formal_aggregate_rejects_four_domain_grade_inputs(comparison, tmp_path)
     output.mkdir()
     _write_json(output / "inputs.json", [row for row in entries if row["cohort"] in areas])
     with pytest.raises(ValueError, match="differ from the sealed 100-task comparison"):
-        report.aggregate(PROJECT, root, grades=output)
+        report.aggregate(root.parent, root, grades=output)
 
 
 def test_cli_reports_fixed_task_weighted_pairing_and_both_intervals(comparison, tmp_path):
     root, order, _, _ = comparison
     output = tmp_path / "reports"
-    report.main(["--project", str(PROJECT), "--run", str(root), "--output", str(output)])
+    report.main(["--project", str(root.parent), "--run", str(root), "--output", str(output)])
     data = json.loads((output / "test100-aggregate.json").read_text())
     markdown = (output / "test100-aggregate.md").read_text()
     svg = ElementTree.parse(output / report.FOREST_PLOT)
@@ -464,6 +563,7 @@ def test_cli_reports_fixed_task_weighted_pairing_and_both_intervals(comparison, 
     assert sum(line.startswith("| `") for line in markdown.splitlines()) == 100
     assert "describe associations with position" in markdown
     assert "95% area-cluster CI (pp)" in markdown
+    assert "Overall sensitivity to shared experience" in markdown
     assert "## Fixture telemetry" in markdown
     assert f"]({report.FOREST_PLOT})" in markdown
     assert len(svg.findall(".//svg:g[@class='area']", SVG_NS)) == 24
@@ -484,6 +584,7 @@ def test_missing_and_ungraded_preserve_the_fixed_denominator(comparison):
     assert data["grading_status"] == "incomplete"
     assert data["overall"]["n"] == 100
     assert data["overall"]["n_paired"] == 98
+    assert data["overall"]["area_cluster_ci95"] == {"macro_partial": None, "all_pass": None}
     assert data["overall"]["arms"]["base"]["ungraded"] == 1
     assert data["overall"]["arms"]["h2-rear-k1"]["missing"] == 1
     assert data["overall"]["arms"]["h2-rear-k1"]["known_task_failure"] == 1
@@ -541,7 +642,7 @@ def test_rejects_changed_order_even_when_the_spec_digest_is_updated(comparison):
     stream["order_digest"] = digest(stream["task_ids"])
     _write_json(path, spec)
     with pytest.raises(ValueError, match="differs from the registered order"):
-        report.aggregate(PROJECT, root)
+        report.aggregate(root.parent, root)
 
 
 def test_checks_all_online_seals_before_reading_detached_grades(comparison):
@@ -550,7 +651,7 @@ def test_checks_all_online_seals_before_reading_detached_grades(comparison):
     (root / area / "h2-rear-k1/recurva/events.jsonl").unlink()
     (root / "graded/inputs.json").unlink()
     with pytest.raises(ValueError, match="online arm is incomplete"):
-        report.aggregate(PROJECT, root)
+        report.aggregate(root.parent, root)
 
 
 def test_missing_store_is_not_recreated_by_the_aggregate(comparison, tmp_path):
@@ -559,7 +660,7 @@ def test_missing_store_is_not_recreated_by_the_aggregate(comparison, tmp_path):
     objects = root / area / "base/recurva/objects"
     objects.rename(tmp_path / "objects")
     with pytest.raises(ValueError, match="Expected a sealed online store"):
-        report.aggregate(PROJECT, root)
+        report.aggregate(root.parent, root)
     assert not objects.exists()
 
 
@@ -587,7 +688,7 @@ def test_position_contrast_bootstraps_whole_areas_with_pooled_task_weights():
         ]
     first = report._summarize([rows[0] for rows in by_area.values()])
     later = report._summarize([row for rows in by_area.values() for row in rows[1:]])
-    contrast = report._position_contrast(by_area, first, later)
+    _, contrast = report._area_bootstrap(by_area, first, later)
     # Repeated draws of one area yield zero. Mixed draws yield 1/4 - 1/2.
     assert contrast["metrics"] == {
         metric: {"delta": -0.25, "ci95": [-0.25, 0.0]} for metric in ("macro_partial", "all_pass")
@@ -632,3 +733,26 @@ def test_forest_plot_places_paired_estimates_relative_to_zero_and_marks_missing(
     point_only = areas["Point only"]
     assert float(point_only.find("svg:circle", SVG_NS).attrib["cx"]) == zero
     assert point_only.find("svg:line", SVG_NS) is None
+
+
+def test_overall_area_sensitivity_preserves_task_weights(comparison):
+    _, order, entries, results = comparison
+    for row in results:
+        # Use the same paired shift within each area. The four largest areas gain.
+        area = int(row["cohort"].split("-")[1])
+        is_h2 = row["arm"] == "h2-rear-k1"
+        passed = int(is_h2 == (area < 15))
+        if row["status"] == "known_task_failure":
+            # This synthetic comparison needs all tasks delivered.
+            row["answer"] = {"fixture": True}
+            row["status"] = "graded"
+        row.update(n_criteria=5, n_passed=passed, partial=passed / 5, all_pass=False)
+    entries = [
+        {**entry, "answer": row["answer"]} for entry, row in zip(entries, results, strict=True)
+    ]
+    overall = report.summarize(order, entries, results)["overall"]
+    primary = overall["metrics"]["macro_partial"]
+    assert primary["delta"] == pytest.approx(0.056)
+    assert primary["ci95"] == [0.02, 0.092]
+    assert overall["area_cluster_ci95"]["macro_partial"] == [-0.024, 0.12233]
+    assert overall["area_cluster_ci95"]["all_pass"] == [0.0, 0.0]

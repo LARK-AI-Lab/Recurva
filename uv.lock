@@ -837,15 +837,15 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "myst-parser", marker = "extra == 'docs'", specifier = "==5.2.0" },
-    { name = "python-dotenv", marker = "extra == 'harvey'", specifier = "==1.2.2" },
-    { name = "rfc8785", specifier = "==0.1.4" },
-    { name = "sphinx", marker = "extra == 'docs'", specifier = "==9.1.1" },
-    { name = "sphinx-copybutton", marker = "extra == 'docs'", specifier = "==0.5.2" },
-    { name = "sphinx-rtd-theme", marker = "extra == 'docs'", specifier = "==3.1.0" },
-    { name = "sphinxcontrib-mermaid", marker = "extra == 'docs'", specifier = "==2.1.1" },
-    { name = "tensorboard", marker = "extra == 'tensorboard'", specifier = "==2.21.0" },
-    { name = "tensorboardx", marker = "extra == 'tensorboard'", specifier = "==2.6.5" },
+    { name = "myst-parser", marker = "extra == 'docs'", specifier = ">=5.2.0,<6" },
+    { name = "python-dotenv", marker = "extra == 'harvey'", specifier = ">=1.2.2,<2" },
+    { name = "rfc8785", specifier = ">=0.1.4,<0.2" },
+    { name = "sphinx", marker = "extra == 'docs'", specifier = ">=9.1.1,<10" },
+    { name = "sphinx-copybutton", marker = "extra == 'docs'", specifier = ">=0.5.2,<0.6" },
+    { name = "sphinx-rtd-theme", marker = "extra == 'docs'", specifier = ">=3.1.0,<4" },
+    { name = "sphinxcontrib-mermaid", marker = "extra == 'docs'", specifier = ">=2.1.1,<3" },
+    { name = "tensorboard", marker = "extra == 'tensorboard'", specifier = ">=2.21.0,<3" },
+    { name = "tensorboardx", marker = "extra == 'tensorboard'", specifier = ">=2.6.5,<3" },
 ]
 provides-extras = ["tensorboard", "harvey", "docs"]
 

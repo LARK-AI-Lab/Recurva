@@ -1,11 +1,24 @@
 import json
 from io import BytesIO
+from types import SimpleNamespace
 from urllib.request import Request
 
 import pytest
 
 from examples.harvey.pilot_provider import PilotProvider
+from examples.harvey.run_pilot import _open_ledger
 from recurva.models import OpenAIProvider, read_sse_stream
+
+
+def test_dev_budget_keeps_cap_and_requires_an_existing_ledger():
+    accounting = SimpleNamespace(
+        BudgetLedger=lambda path, amount, require_existing: (path, amount, require_existing)
+    )
+    cfg = {"budget_ledger": "ledger", "budget_micro_yuan": 1000}
+    assert _open_ledger(accounting, cfg) == ("ledger", 1000, True)
+    for invalid in (0, True, 500_000_001):
+        with pytest.raises(ValueError, match="budget_micro_yuan"):
+            _open_ledger(accounting, {**cfg, "budget_micro_yuan": invalid})
 
 
 def test_stream_billing_uses_terminal_summary():

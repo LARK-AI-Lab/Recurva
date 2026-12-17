@@ -1,144 +1,88 @@
-# Harness² on Recurva for the Harvey Legal Agent Benchmark
+# Harness² on Harvey LAB
 
-> [!IMPORTANT]
-> **Online execution and offline grading require external task code.**
-> This repository does not include `gear_tasks.harvey`, and `uv sync --extra harvey`
-> does not install it. You also need the Harvey LAB source and task data.
-> The default profile loads the original Harness² source as well.
-> Check the [external dependencies](#external-dependencies) before running the example.
-> Some integration tests skip when dependencies are missing. The core Recurva package
-> works independently.
+This example compares a fixed harness (`base`) with a score-blind adaptation
+loop (`h2-rear-k1`) on the same 100 tasks across 24 practice areas. It is
+**not a standalone benchmark distribution**. The task package, data, LAB
+checkout and arm spec are external. The offline tests use synthetic inputs.
 
-This example runs two score-blind loop layers of Harness² (`k=1`) on Harvey LAB.
-It supports a single arm or a paired comparison of `base` and `h2-rear-k1` on
-100 fixed tasks across 24 practice areas. It includes run telemetry and offline
-grading with Kimi-K3. See [TEST100.md](TEST100.md) for the original run,
-recovery procedures, and streaming usage checks.
+## Setup
 
-## External dependencies
+Run `uv sync --locked --extra harvey` from the repository root. Set `PROJECT`
+to a trusted external checkout containing:
 
-Run `uv sync --extra harvey` from the repository root to install the Python helper
-dependency. Point `--project` at the separate checkout labeled `<project>` below.
+- `downstreams/tasks/src/gear_tasks/harvey/`: accounting, backend and worker code.
+- `downstreams/tasks/docs/harvey-harness2/`: pinned `split.lock.json` and
+  `stream-orders.json`.
+- `.runtime/harvey-harness2-data/`: pinned `data-readiness.json` and
+  `actor-inputs/`. Set `RECURVA_HARVEY_DATA_ROOT` to use another directory.
+  Relative paths resolve against `PROJECT`. A single older dated directory
+  is recognized when the default is absent.
 
-| Location | Required files and purpose |
-|---|---|
-| `<project>/downstreams/tasks/src/gear_tasks/harvey/` | The external task package. `budget.py` tracks usage, `online/backend.py` validates the source inventory, and `online/worker.py` provides execution and grading entry points. Validation also reads `online/vm_transport.py` and `online/protocol.py`. |
-| `backend.lab_root` in the spec | The pinned Harvey LAB checkout provides `harness.adapters.base` and evaluation materials. Execution also requires Podman. |
-| `author_root` and `author_inventory` in the spec | Non-`legacy` profiles in `run_with_key.py` need the upstream Harness² checkout and its inventory to load `harness2/substrate/opencode.py`. |
-| `<project>/.runtime/harvey-harness2-data-20261112-001/` | Task data. |
-| `<project>/downstreams/tasks/docs/harvey-harness2/` | The task split (`split.lock.json`) and fixed test order (`stream-orders.json`). |
+Set `TEMPLATE` to an existing development arm spec with `stream`, `h0` and
+`backend` settings. The pinned Harvey LAB checkout (`backend.lab_root`) and
+Podman are required for execution. The default context profile also needs
+the upstream Harness² checkout and inventory (`author_root`, `author_inventory`).
 
-## How it works
+## Paired comparison
 
-### Two loop layers
-
-`team_experiment.py` defines both layers. The outer layer (`harvey-stream`) processes
-one practice area in a fixed order, passing the updated state and the area's
-experience library (`head`) to the next task. The inner layer (`harvey-task`)
-runs one of two arms.
-
-- `base` takes one `reference` step per task, always using the initial harness `H0`.
-- `h2-rear-k1` takes up to three steps. It runs `base` (`reference`), explores
-  `invariant` and `domain` in parallel (each runs `propose` and `probe`), then
-  runs `aggregate` (`compose`, `final`, and `reflect`).
-
-The online run uses `y={}` and `retention=retain_none`. The `no_scores` check in
-`online/planner.py` keeps scores and rubric fields out of the online state.
-The run writes `sealed.json` on completion.
-
-### Execution and grading
-
-For each stage, `LabExecutor` starts `lab_worker.py` in an isolated subprocess.
-The pinned Harvey LAB agent runs in a Podman container and can edit
-`system_prompt.md` and `skills/**`. The worker sends messages and tools back to
-the host as JSON over standard input and output. On the host,
-`await ctx.chat(..., model=role)` schedules model calls, tracks usage, and logs
-events to `events.jsonl`. You can configure separate `solver` and `improver` models.
-
-Once an area is sealed, an independent LAB judge such as Kimi-K3 evaluates
-the submissions referenced in `sealed.json` against each criterion. The report
-includes Partial, All-Pass, paired differences, and bootstrap intervals.
-
-## File guide
-
-```text
-examples/harvey/
-├── README.md                  # Setup and commands
-├── TEST100.md                 # Run notes and recovery procedures
-├── online/                    # Online state, data views, feedback and evidence
-│   ├── planner.py             # Score-blind k=1 stage planning and state transitions
-│   ├── protocol.py            # Evidence assembly, lesson parsing and execution checks
-│   ├── data.py                # Public actor task views and digest checks
-│   └── feedback.py            # Stage feedback and harness validation
-├── team_experiment.py         # HarveyExperiment and both layer definitions
-├── lab_executor.py            # Bridge between the Podman worker and ctx.chat
-├── lab_worker.py              # Run actor_sync in the original LAB environment
-├── author_prompts.py          # Harness² proposal, composition and reflection prompts
-├── author_trajectory.py       # Trajectory rendering and compact byte limits
-├── pilot_provider.py          # OpenAIProvider adapter with a usage ledger
-├── key_provider.py            # Key rotation, rate-limit backoff and recovery quotas
-├── strict_stream_provider.py  # Validation of separate streaming usage frames
-├── run_pilot.py               # Single development arm and runtime source_hashes
-├── run_with_key.py            # Resumable single arm with provider quotas
-├── run_with_strict_stream.py  # Single arm with strict stream validation
-├── prepare_test100.py         # Task manifest and specs for all 24 areas
-├── run_test100.py             # Coordinator for paired Base and Harness² runs
-├── grade_pilot.py / offline_judge_worker.py / offline_outputs.py # Offline grading
-├── harness_audit.py / transfer_audit.py / test100_telemetry.py   # Audits and telemetry
-└── pilot_report.py / aggregate_test100.py                        # Reports
-```
-
-## Commands
-
-Run from the repository root after setup. Replace the angle-bracket placeholders
-with your own paths and area names.
+Set `RUN` to a new run directory and `REPORT` to a new directory outside it.
+Keep both credential files outside the repository. The primary file needs
+`OPENAI_API_KEY` and an HTTPS `OPENAI_BASE_URL`; the second needs `SECOND_API_KEY`.
+The coordinator sets `RSI_LAB_API_KEY` and `RSI_LAB_BASE_URL` for subprocesses.
+Use these names for `backend.credentials.api_key_env` and `base_url_env` in the
+spec. Check the solver, improver and judge model options before running.
+Execution and grading incur model usage costs.
 
 ```bash
-# 1. Run one development arm.
-.venv/bin/python -m examples.harvey.run_pilot \
-  --project <project-root> \
-  --spec <arm.spec.json> \
-  --run <run-dir>
+.venv/bin/python -m examples.harvey.prepare_test100 \
+  --project "$PROJECT" --template "$TEMPLATE" --output "$RUN/specs"
 
-# 2. Run the paired 100-task comparison across 24 areas.
-# By default, grading starts once all areas are sealed and writes to <run-root>/graded.
 .venv/bin/python -m examples.harvey.run_test100 \
-  --project <project-root> \
-  --specs <run-root>/specs \
-  --out <run-root> \
-  --primary-env <primary.env> \
-  --second-env <second.env>
+  --project "$PROJECT" --specs "$RUN/specs" --out "$RUN" \
+  --primary-env "$PRIMARY_ENV" --second-env "$SECOND_ENV"
 
-# 3. Build the report from <run-root>/specs and <run-root>/graded.
-# Pass --specs and --grades to use other directories.
 .venv/bin/python -m examples.harvey.aggregate_test100 \
-  --project <project-root> \
-  --run <run-root> \
-  --output <report-dir>
-
-# Optional if you used --skip-grade or want to grade selected sealed areas.
-.venv/bin/python -m examples.harvey.grade_pilot \
-  --project <project-root> \
-  --specs <specs-dir> \
-  --output <grade-out> \
-  --provider-quota \
-  --grade-selected \
-  --cohort <area>=<run-root>/<area>
+  --project "$PROJECT" --run "$RUN" --output "$REPORT"
 ```
 
-New runs write logs and snapshots under `recurva/` in the run directory.
-Readers and resume logic continue to use `gear/` for older runs that have only
-that directory. Trajectory format identifiers stay unchanged so historical
-records can still be verified.
+Preparation, execution and grading check the pinned split and task order.
+The coordinator skips sealed arms. Resume interrupted arms only with intact
+logs and unchanged execution settings and source hashes. Otherwise start a
+new run. A missing usage report does not imply that a request was free.
 
-## Regression tests
+- The default grader waits for all areas and writes to `$RUN/graded`.
+  Full comparisons require matching execution identities.
+- For a proper subset, use `--areas AREA ... --grade-selected`. Results go
+  to `$RUN/graded-selected`; use `--graded-subdir` for a fresh output directory.
+  For historical runs, `--allow-mixed-versions` requires a shared recorded
+  execution version in each pair. Subset results cannot replace the full comparison.
+- With `--skip-grade`, run `examples.harvey.grade_pilot` separately with
+  `--provider-quota`, the original `--project` and `--specs`, a fresh `--output`
+  and one `--cohort AREA=PATH` per area. Pass `--grade-selected` for a subset.
+  Standalone commands read credentials from the environment directly.
 
-The local regression suite needs no container or network access.
+**Partial** averages the fraction of criteria passed per task. **All-Pass**
+counts the fraction of tasks passing every criterion. Both weight tasks
+equally. The primary intervals resample paired task differences. Because tasks
+within a practice area can share lessons, the report also gives a sensitivity
+interval in `overall.area_cluster_ci95`. It resamples entire areas with replacement
+and pools all paired tasks in each draw, preserving equal weight per task.
+Confirmed task failures score zero. Missing grades remain pending and suppress
+both overall intervals.
+
+## Single-arm runs
+
+Use `examples.harvey.run_pilot --project "$PROJECT" --spec "$TEMPLATE" --run "$RUN"`
+for a development arm with a pre-existing budget ledger. For provider quota,
+use `examples.harvey.run_with_key`. For a fresh run that requires a separate
+streaming usage frame, use `examples.harvey.run_with_strict_stream`.
+
+## Offline tests
 
 ```bash
 .venv/bin/python -m pytest -q examples/harvey/tests
 ```
 
-Integration tests read `RECURVA_HARVEY_TASK_PACKAGE`, `RECURVA_HARVEY_LAB_SOURCE`,
-and `RECURVA_HARVEY_AUTHOR_SPEC`. The aggregation tests search parent directories
-of the test file for `downstreams/tasks/docs/harvey-harness2/stream-orders.json`.
+Optional integration tests read `RECURVA_HARVEY_TASK_PACKAGE`,
+`RECURVA_HARVEY_LAB_SOURCE` and `RECURVA_HARVEY_AUTHOR_SPEC`. No external
+checkout is needed to test paired aggregation and missing-grade handling.

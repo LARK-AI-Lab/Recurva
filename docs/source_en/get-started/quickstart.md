@@ -19,7 +19,7 @@ class Climb(MethodBase):
     """The algorithm: read the last X feedback, propose one step up."""
 
     async def step(self, ctx):
-        views = ctx.feedback.views()                    # released X only
+        views = [v for v in ctx.feedback.views() if not v.failed]
         x = views[-1].payload["calib"]["diagnostics"]["x"] + 1 if views else 0
         return Commit([Candidate({"x": ctx.put_json(x)}, name="up", main=True)])
 
@@ -37,7 +37,7 @@ layer = LayerDefinition(
     targets={"x": 0},                  # what this layer optimizes
     method=Climb,
     x={"calib": Score()},              # the Method may see this
-    y={"heldout": Score()},            # sealed from the Method
+    y={"sealed": Score()},            # sealed from the Method
     objective_y=primary_metric("score"),
     controls=Controls(max_steps=5),
 )
@@ -52,10 +52,13 @@ async def main():
 asyncio.run(main())
 ```
 
-Run it:
+Both suites run the same deterministic scorer. The example illustrates
+API visibility with no independent holdout data.
+
+Save as `climb.py` and run it.
 
 ```bash
-.venv/bin/python climb.py
+python climb.py
 ```
 
 ```text
@@ -72,10 +75,10 @@ at step 4 and kept going to 4 at step 5, so the score went `-3, -2, -1, 0, -1`.
 candidates by their Y objective and keeps the best — it does not assume the
 algorithm's final answer is its best answer.
 
-Now observe the run from its event log:
+Inspect the report. The excerpt omits timing overhead.
 
 ```bash
-.venv/bin/python -m recurva.report runs/climb
+python -m recurva.report runs/climb
 ```
 
 ```text
@@ -83,7 +86,7 @@ climb-1 <root> completed steps=5 0.0s X(-) Y*(best=0 n=5) retained=['climb-1/s4/
 (* = sealed Y, developer view)
 usage by source:
   eval:x:calib: evaluations=5
-  eval:y:heldout*: evaluations=5
+  eval:y:sealed*: evaluations=5
   step: steps=5
 ```
 

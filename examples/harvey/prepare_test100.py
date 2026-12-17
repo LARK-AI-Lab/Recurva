@@ -5,7 +5,9 @@ import copy
 import json
 from pathlib import Path
 
+from examples.harvey.aggregate_test100 import registered_order
 from examples.harvey.online.planner import StreamConfig, digest
+from examples.harvey.paths import task_data_root
 from examples.harvey.team_experiment import actor_tasks
 
 
@@ -20,14 +22,9 @@ def build_specs(
     judge_model: str = "Kimi-K3",
 ):
     project = project.resolve()
-    orders_file = project / "downstreams/tasks/docs/harvey-harness2/stream-orders.json"
-    orders_data = json.loads(orders_file.read_text())
-    matches = [o for o in orders_data["orders"] if o.get("seed") == seed]
-    if len(matches) != 1:
-        raise ValueError(f"Expected unique order for seed={seed}")
-    by_area = matches[0]["within_domain_order"]
+    by_area = registered_order(project, seed)["within_domain_order"]
     template = json.loads(template_spec.read_text())
-    data_root = project / ".runtime/harvey-harness2-data-20261112-001"
+    data_root = task_data_root(project)
     lock_file = project / "downstreams/tasks/docs/harvey-harness2/split.lock.json"
 
     output_dir.mkdir(parents=True, exist_ok=True)

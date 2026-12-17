@@ -21,7 +21,7 @@ import asyncio
 from collections.abc import Awaitable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from .models import ChatResponse
+from .models import ChatResponse, ModelError, OpenAIProvider
 from .store import Snapshot
 from .types import ChildView, CommittedCandidate, FeedbackView
 
@@ -80,14 +80,21 @@ class _Common:
         **kwargs: Any,
     ) -> ChatResponse:
         """Call a declared model resource; usage is charged to this run per call."""
+        sealed = self._seal(sealed)
         provider = self._run.sched.models.get(model)
         if provider is None:
             raise KeyError(f"model resource {model!r} is not declared")
+        if (
+            isinstance(provider, OpenAIProvider)
+            and not provider.price
+            and self._run.account.has_hard_limit("cost_usd")
+        ):
+            raise ModelError(f"model {model!r} requires price for a hard cost_usd budget")
         resp = await provider.chat(messages, **kwargs)
         self._run.charge(
             resp.usage,
             source=f"model:{model}",
-            sealed=self._seal(sealed),
+            sealed=sealed,
             latency_s=round(resp.latency_s, 3),
             model=resp.model,
             attempts=resp.attempts,
@@ -163,7 +170,7 @@ class SyncModel:
 
     def chat(self, messages: Sequence[Mapping[str, Any]], **kwargs: Any) -> ChatResponse:
         loop = self._ctx._run.sched._loop
-        if loop is None:
+        if loop is None or not loop.is_running():
             raise RuntimeError("the experiment is not running")
         try:
             running = asyncio.get_running_loop()
@@ -223,7 +230,7 @@ class Feedback:
         """Wait until X feedback for these candidates is released."""
         tasks = [self._run.x_tasks[c] for c in candidate_ids if c in self._run.x_tasks]
         if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await asyncio.gather(*(asyncio.shield(task) for task in tasks), return_exceptions=True)
         return [v for c in candidate_ids if (v := self.for_candidate(c)) is not None]
 
 
@@ -300,7 +307,7 @@ class EvalContext(_Common):
     def __init__(self, run: _Run, candidate: CommittedCandidate, role: str, suite: str) -> None:
         super().__init__(run)
         self.candidate = candidate
-        self.role = role  # "x" or "y"; never exposed to the Method
+        self.role = role  # evaluation channel, "x" or "y"
         self.suite = suite
         self.children = Children(
             run, "trusted-evaluation", {"candidate": candidate.id, "suite": suite, "role": role}

@@ -1,7 +1,8 @@
 # Models and providers
 
 Model access is declared on the `Experiment` and reached through the context.
-Every call is charged and budget-checked as it happens.
+The context charges the usage returned by the provider. Reconcile charges
+against endpoint records, especially for retries and interrupted calls.
 
 ```python
 from recurva import Experiment, OpenAIProvider, load_dotenv
@@ -11,14 +12,26 @@ exp = Experiment(
     "runs/tune",
     models={
         "default": OpenAIProvider.from_env("gpt-4o-mini"),
-        "judge":   OpenAIProvider.from_env("gpt-4o", prefix="JUDGE"),
+        "judge":   OpenAIProvider.from_env("gpt-4o", prefix="JUDGE_"),
     },
 )
 ```
 
 `from_env(model, *, prefix="")` reads `LLM_BASE_URL` and `LLM_API_KEY`, or
-`<PREFIX>_LLM_BASE_URL` / `<PREFIX>_LLM_API_KEY` when a prefix is given. That is
-how you point a judge at a different endpoint, or keep a backup ready.
+`<PREFIX>_LLM_BASE_URL` / `<PREFIX>_LLM_API_KEY` when a prefix is given.
+Both `"JUDGE"` and `"JUDGE_"` select `JUDGE_LLM_*`. A second registration
+requires explicit selection with `model="judge"`. It provides no automatic
+failover.
+
+For a dollar budget, pass `price={"input_tokens": input_rate,
+"output_tokens": output_rate}` to **each** paid provider. Use its actual USD
+rates per million tokens. Confirm the pilot logs contain `cost_usd` and add
+a separate hard call or token limit. Both rates must be finite and
+non-negative. Use an explicit zero for a free direction. The built-in
+provider can omit prices for token-only accounting. When the run or an
+ancestor has a hard `cost_usd` limit, the context rejects an unpriced
+`OpenAIProvider` call before sending the request. Custom providers must
+report their own `cost_usd` in `ChatResponse.usage`.
 
 ```{warning}
 `.env` holds credentials and is git-ignored. Never commit it, and never print
@@ -45,16 +58,17 @@ model = ctx.sync_model("default")
 reply = model.chat([{"role": "user", "content": prompt}])
 ```
 
-Both charge the ledger. Inside a Y evaluator both are sealed by default; pass
-`sealed=False` to override, deliberately.
+Y usage is always sealed. A Y evaluator passing `sealed=False` gets
+`PermissionError` before dispatch. A trusted X evaluator or Executor can
+request `sealed=True`, for example when calling a grader.
 
 ## Testing without an endpoint
 
 ```python
-from recurva import FakeProvider
+from recurva import Experiment, FakeProvider
 
 fake = FakeProvider(lambda messages, kwargs: "a canned reply")
-exp = Experiment("/tmp/smoke", models={"default": fake})
+exp = Experiment("runs/smoke", models={"default": fake})
 ```
 
 `respond` receives `(messages, kwargs)` and returns a string or a message
@@ -70,19 +84,22 @@ every smoke run — see [the development workflow](../development/workflow.md).
   timeout once the stream is flowing.
 - **Streaming**, assembled back into one non-streaming payload.
 
-Before settling in for a long run, read `attempts` and `retry_wait_s` in the
-report after an hour. A high attempt count early is an endpoint problem that
-will not fix itself.
+Check the report's `retried` count and total backoff. Inspect individual
+model `usage` events for `attempts` and `retry_wait_s`.
 
-## Streaming usage, and why it is strict
+## Token accounting
 
-Usage is taken **only** from the terminal stream frame — the one with empty
-`choices`, after a `finish_reason`.
+The stream reader treats EOF before `finish_reason` or `[DONE]` as a
+truncated response. The built-in provider retries transport failures.
+For accounting, send `prompt_tokens` and `completion_tokens` on the finish
+frame or a subsequent frame with empty `choices`. Intermediate content
+frames can carry placeholder zeros and are ignored.
 
-This is not pedantry. Gateways routinely attach a zero placeholder `usage` to
-content frames and send the real numbers only at the end. Accepting the
-placeholder would bill the call at zero, silently. If a new endpoint reports
-zero tokens, check this first.
+For both streaming and non-streaming responses, the built-in provider
+requires two non-negative integer counts with a positive total. Missing
+or invalid counts on a completed response raise `ModelError` without
+resending the request. Reconcile that potentially billable call with the
+endpoint. An evaluator failure appears as `eval.failed` in the event log.
 
 ## Writing your own provider
 

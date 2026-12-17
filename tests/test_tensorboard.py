@@ -18,6 +18,7 @@ from recurva import (
     NestingPolicy,
     primary_metric,
 )
+from recurva.store import Store
 
 pytest.importorskip("tensorboardX")
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator  # noqa: E402
@@ -85,7 +86,7 @@ async def test_export_layout_by_layer_level(tmp_path: Path):
     await Experiment(tmp_path / "exp").run(layer())
     logdir = export(tmp_path / "exp")
     # the outer layer is level 1, the innermost level 0
-    assert sorted(p.name for p in logdir.iterdir()) == ["layer_0", "layer_1"]
+    assert sorted(p.name for p in logdir.iterdir() if p.is_dir()) == ["layer_0", "layer_1"]
     outer = scalars(logdir / "layer_1" / "outer-1")
     inner_runs = sorted((logdir / "layer_0").iterdir())
     assert len(inner_runs) == 4  # 2 outer steps x 2 children
@@ -102,7 +103,12 @@ async def test_export_layout_by_layer_level(tmp_path: Path):
     assert [s for s, _ in inner["layer_0/basics/step_seconds"]] == [1, 2, 3]
     assert [v for _, v in inner["layer_0/basics/input_tokens"]] == [200.0, 200.0, 200.0]
     assert [v for _, v in outer["layer_1/basics/child_runs"]] == [2.0, 2.0]
-    assert "layer_0/usage_cumulative/input_tokens" in inner
+    usage = inner["layer_0/usage_cumulative/input_tokens"]
+    assert [v for _, v in usage] == [100, 200, 300, 400, 500, 600]
+    assert len({step for step, _ in usage}) == 6
+    assert "layer_1/usage_cumulative/input_tokens" not in outer
+    assert outer["layer_1/usage_subtree_cumulative/input_tokens"][-1][1] == 2400
+    assert outer["layer_1/usage_cumulative/child_runs"][-1][1] == 4
     # DIY metrics: visible and sealed groups
     assert [v for _, v in inner["layer_0/custom/search/guess"]] == [10.0, 20.0, 30.0]
     assert "layer_0/custom_sealed/judge/confidence" in inner
@@ -194,6 +200,12 @@ async def test_follow_continues_after_an_interrupted_and_resumed_experiment(tmp_
     assert replay.finished
     exporter.close()
     replay.close()
+    for path in (exporter.logdir, replay.logdir):
+        runs = path / "layer_0" / "s-1"
+        assert [s for s, _ in scalars(runs)["layer_0/basics/model_calls"]] == [1, 2, 3]
+        acc = EventAccumulator(str(runs))
+        acc.Reload()
+        assert len(acc.Tensors("layer_0/run_summary/text_summary")) == 1
 
 
 def test_resumed_event_reopens_follow(tmp_path: Path):
@@ -208,3 +220,118 @@ def test_interrupted_finish_keeps_following(tmp_path: Path):
     exporter = Exporter(tmp_path)
     exporter._handle({"type": "experiment.finished", "t": 1.0, "interrupted": True})
     assert not exporter.finished
+
+
+async def test_follow_already_finished_resume(tmp_path: Path):
+    await Experiment(tmp_path).run(layer())
+    await Experiment(tmp_path).run(layer(), resume=True)
+    exporter = Exporter(tmp_path)
+    try:
+        exporter.reset()
+        exporter.poll()
+        assert exporter.finished
+    finally:
+        exporter.close()
+
+
+@pytest.mark.parametrize("target", ["exp", ".", "shared", "exp/tensorboard"])
+def test_export_refuses_overlap_and_unowned_directories(tmp_path: Path, target: str):
+    store = Store(tmp_path / "exp")
+    store.emit("experiment.started")
+    original = store.events_path.read_bytes()
+    dest = tmp_path / target
+    dest.mkdir(exist_ok=True)
+    other = dest / "keep.txt"
+    other.write_bytes(b"unrelated")
+    with pytest.raises(ValueError):
+        export(store.root, dest)
+    assert store.events_path.read_bytes() == original
+    assert other.read_bytes() == b"unrelated"
+
+
+def test_export_missing_source_leaves_destination_untouched(tmp_path: Path):
+    dest = tmp_path / "tb"
+    with pytest.raises(FileNotFoundError):
+        export(tmp_path / "absent", dest)
+    assert not dest.exists()
+
+
+def test_export_refuses_directory_link(tmp_path: Path):
+    store = Store(tmp_path / "exp")
+    store.emit("experiment.started")
+    link = tmp_path / "tb"
+    try:
+        link.symlink_to(store.root, target_is_directory=True)
+    except OSError:
+        pytest.skip("Cannot create directory links on this system")
+    with pytest.raises(ValueError):
+        export(store.root, link)
+    assert store.events_path.is_file()
+
+
+def test_export_rejects_path_traversal_in_log(tmp_path: Path):
+    store = Store(tmp_path / "exp")
+    store.emit("run.started", run="../../escape", layer="x")
+    store.emit("run.finished", run="../../escape", status="completed")
+    with pytest.raises(ValueError):
+        export(store.root, tmp_path / "tb")
+    assert not (tmp_path / "escape").exists()
+
+
+@pytest.mark.parametrize("change", ["added", "modified", "different_source", "linked"])
+def test_reexport_only_replaces_its_own_files(tmp_path: Path, change: str):
+    store = Store(tmp_path / "exp")
+    store.emit("run.started", run="x-1", layer="x")
+    store.emit("metric", run="x-1", step=1, name="count", value=1)
+    dest = export(store.root)
+    assert export(store.root) == dest
+    run = dest / "layer_0" / "x-1"
+    assert scalars(run)["layer_0/custom/count"] == [(1, 1)]
+    (event_file,) = run.glob("events.out.tfevents.*")
+    protected = event_file
+    if change == "added":
+        protected = run / "events.out.tfevents.unrelated"
+        protected.write_bytes(b"unrelated")
+    elif change == "modified":
+        event_file.write_bytes(b"modified")
+    elif change == "linked":
+        protected = tmp_path / "original"
+        event_file.rename(protected)
+        try:
+            event_file.symlink_to(protected)
+        except OSError:
+            pytest.skip("Cannot create links on this system")
+    else:
+        store = Store(tmp_path / "other")
+        store.emit("experiment.started")
+    original = protected.read_bytes()
+    with pytest.raises(ValueError):
+        export(store.root, dest)
+    assert protected.read_bytes() == original
+    assert event_file.is_file()
+
+
+@pytest.mark.parametrize(
+    "corrupt", [b"broken\n", b"[]\n", b'{"type":"run.started","run":".."}\n', b""]
+)
+def test_reexport_checks_log_before_removing_prior_export(tmp_path: Path, corrupt: bytes):
+    store = Store(tmp_path / "exp")
+    store.emit("run.started", run="x-1", layer="x")
+    store.emit("run.finished", run="x-1", status="completed")
+    dest = export(store.root)
+    (previous,) = dest.rglob("events.out.tfevents.*")
+    original = previous.read_bytes()
+    store.events_path.write_bytes(corrupt)
+    with pytest.raises(ValueError):
+        export(store.root)
+    assert previous.read_bytes() == original
+
+
+def test_follow_validates_destination_before_waiting_for_source(tmp_path: Path):
+    dest = tmp_path / "shared"
+    dest.mkdir()
+    other = dest / "keep.txt"
+    other.write_bytes(b"unrelated")
+    with pytest.raises(ValueError):
+        Exporter(tmp_path / "not-started", dest).reset()
+    assert other.read_bytes() == b"unrelated"

@@ -5,20 +5,23 @@ Each is a runnable minimal template using a deterministic toy task, so you can
 see the shape before committing to your own problem.
 
 ```bash
-.venv/bin/python -m recipes.single_layer_search.recipe --out /tmp/r1
-.venv/bin/python -m recurva.report /tmp/r1
+python -m recipes.single_layer_search.recipe --out runs/r1
+python -m recurva.report runs/r1
 ```
 
 Seconds each. No model, no docker.
 
 ## The four patterns
 
-| Pattern | Layers | X | Y | Who consumes Y | Verified improvement? |
+| Pattern | Layers | X | Y | Who consumes Y | What the run measures |
 |---|---|---|---|---|---|
-| [single-layer search](single-layer-search.md) | 1 | scores and per-case feedback on training cases | held-out cases | you, and `retain_best` | **Yes** — Y is held out |
-| [test-time adaptation](test-time-adaptation.md) | 1 | execution evidence on the same instance, **no scores** | the same instance, sealed | you, as an oracle; `retain_none` | No — only that this instance improved |
-| [accumulation](accumulation.md) | 2 | outer: what the inner layer produced | outer: none | — | Outer layer: **no** (unverified) |
-| [meta-optimization](meta-optimization.md) | 2 | outer: inner Y on **training** tasks, granted by the edge | outer: inner effect on **held-out** tasks, sealed | you, and outer `retain_best` | **Yes** — verifies a better improvement *process* |
+| [single-layer search](single-layer-search.md) | 1 | scores and per-case feedback on training cases | held-out cases | you, and `retain_best` | Candidate ranking on validation cases |
+| [test-time adaptation](test-time-adaptation.md) | 1 | execution evidence on the same instance, **no scores** | the same instance, sealed | you, as an oracle; `retain_none` | Performance on this instance |
+| [accumulation](accumulation.md) | 2 | outer: what the inner layer produced | outer: none | — | Growth of an unverified library |
+| [meta-optimization](meta-optimization.md) | 2 | outer: inner Y on **training** tasks, granted by the edge | outer: inner effect on **held-out** tasks, sealed | you, and outer `retain_complete` | Validation ranking of improvement strategies |
+
+Whenever Y guides selection, compare the winner with its baseline on
+independent test tasks before claiming a general improvement.
 
 ## How to choose
 

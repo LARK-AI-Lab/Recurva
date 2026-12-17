@@ -1,6 +1,6 @@
 ---
-name: rsi-frame-algorithm
-description: Node 1 of the Recurva SOP. Decide what each layer optimizes, pick one of the four recipe patterns, and pin down what X is, what Y is, and who consumes Y, before any code is written.
+name: 01-frame-algorithm
+description: Use when framing a Recurva algorithm, its X and Y signals or the claim each layer can support.
 ---
 
 # Frame the algorithm
@@ -11,9 +11,8 @@ support any claim.
 
 ## Read first
 
-[`recipes/README.md`](../../recipes/README.md), sections 1–3. It already
-answers the questions below in depth; this skill is the checklist, not the
-explanation.
+Read the [recipe guide](../../docs/source_en/recipes/index.md) or
+[the recipe README](../../recipes/README.md).
 
 ## The four questions
 
@@ -37,37 +36,39 @@ instances. This choice determines what you can claim, and it is the single
 most consequential decision in this node.
 
 **4. Who consumes Y?**
-A layer with a Y needs a consumer outside itself. There are exactly three:
+Name a use outside the proposing Method for each declared Y. Common examples follow.
 
 | Consumer | How |
 |---|---|
 | The developer, plus this layer's retention | set `y=`, `objective_y=`, `retention=` |
-| A parent layer's trusted Evaluator | the edge sets `NestingPolicy(observe={..., "y"})` |
+| A parent layer's trusted Evaluator | the edge sets `NestingPolicy(observe=frozenset({"status", "retained", "y"}))` |
 | A retention policy at the boundary | child's `retention=` uses Y; parent sees only `observe={"retained"}` |
 
-A layer whose Y has no consumer is measuring something nobody acts on. That is
-fine if you say so — but say so.
+Remove unused Y suites. A layer can explicitly omit Y and produce an
+unverified artifact, as in accumulation.
 
 ## Pick the pattern
 
-| Pattern | Layers | Can you claim a verified improvement? |
+| Pattern | Layers | Evidence |
 |---|---|---|
-| [`single_layer_search`](../../recipes/single_layer_search/) | 1 | **Yes** — Y is held-out |
-| [`test_time_adaptation`](../../recipes/test_time_adaptation/) | 1 | No — only that this instance got better |
-| [`accumulation`](../../recipes/accumulation/) | 2 | Outer layer: no (unverified) |
-| [`meta_optimization`](../../recipes/meta_optimization/) | 2 | **Yes** — verifies a better *improvement process* |
+| [`single_layer_search`](../../recipes/single_layer_search/) | 1 | Compare candidates on validation cases |
+| [`test_time_adaptation`](../../recipes/test_time_adaptation/) | 1 | Measure performance on this instance |
+| [`accumulation`](../../recipes/accumulation/) | 2 | Outer library grows, benefit unverified |
+| [`meta_optimization`](../../recipes/meta_optimization/) | 2 | Compare improvement strategies on validation tasks |
 
 Run the one you pick before writing your own; each takes seconds and needs no
 model or docker:
 
 ```bash
-.venv/bin/python -m recipes.single_layer_search.recipe --out /tmp/r1
-.venv/bin/python -m recurva.report /tmp/r1
+python -m recipes.single_layer_search.recipe --out runs/r1
+python -m recurva.report runs/r1
 ```
 
-Most real algorithms are a composition. Harness² is `test_time_adaptation`
-inside `accumulation`; replacing the outer layer with `meta_optimization` is
-what `examples/harness2/plus` does.
+Harness² uses `test_time_adaptation` inside `accumulation`. In
+[`examples/harness2/plus`](../../examples/harness2/plus/), P1 adds child
+validation scores and P2 uses them to filter lessons. Neither variant
+searches over outer strategies or has its own outer Y. See
+[`meta_optimization`](../../recipes/meta_optimization/) for that pattern.
 
 ## Traps
 
@@ -86,5 +87,6 @@ candidate count before comparing selection strategies.
 
 ## Gate
 
-State in one sentence each: what X is, what Y is, who reads Y, what claim the
-experiment will support. If the fourth sentence is "none", go back to question 3.
+Identify X, Y, who uses each declared Y and the supported claim. For a layer
+without Y, name the output, mark it unverified and explain how to
+evaluate its effect independently.

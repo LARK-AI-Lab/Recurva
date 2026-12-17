@@ -2,8 +2,8 @@
 
 The edge policy grants the outer layer the inner run's sealed Y (``observe`` gains
 "y", a parent may consume child metrics as Method input). The outer
-trusted evaluator compares the adopted harness with base on the held-out (val)
-Y; the lesson enters the library only when adopted > base. The inner Method still
+trusted evaluator compares the adopted harness with the best baseline on the
+held-out (val) Y, requiring complete scores and a strict gain. The inner Method still
 never sees its own Y, and later inner runs get the filtered library without the
 reason ("retention result, not retention provenance").
 """
@@ -24,19 +24,31 @@ def admission(child: Any, outputs: dict[str, Any], suite: str = p1.VAL_SUITE) ->
     y = child["y"] or {}
     labels = outputs.get("labels") or {}
     adopted = outputs.get("adopted")
-    base = next((cid for cid, lb in labels.items() if str(lb).startswith("base")), None)
-
-    def reward(cid: str | None) -> float | None:
-        v = ((y.get(cid) or {}).get(suite) or {}).get("reward") if cid else None
-        return None if v is None else float(v)
-
-    ya, yb = reward(adopted), reward(base)
-    if ya is None or yb is None:
-        # No evidence either way: fall back to the upstream rule (admit), and say so.
-        return {"admit": True, "reason": "no_y", "y_adopted": ya, "y_base": yb}
+    bases = [
+        y.get(cid, {}).get(suite, {}) for cid, lb in labels.items() if str(lb).startswith("base")
+    ]
+    candidate = y.get(adopted, {}).get(suite, {})
+    ya = candidate.get("reward")
+    count = candidate.get("tasks")
+    yb = None
+    if (
+        count
+        and bases
+        and all(
+            b.get("reward") is not None and b.get("graded") == b.get("tasks") == count
+            for b in bases
+        )
+    ):
+        yb = max(b["reward"] for b in bases)
+    if not candidate or not bases or not all(bases):
+        reason = "no_y"
+    elif ya is None or yb is None or candidate.get("graded") != count:
+        reason = "incomplete"
+    else:
+        reason = "gain" if ya > yb else "no_gain"
     return {
-        "admit": ya > yb,
-        "reason": "gain" if ya > yb else "no_gain",
+        "admit": reason == "gain",
+        "reason": reason,
         "y_adopted": ya,
         "y_base": yb,
     }
@@ -82,6 +94,7 @@ def make_definitions(cfg: Config, tasks: list[str]) -> LayerDefinition:
     policy = dataclasses.replace(il.policy, observe=il.policy.observe | {"y"})
     return dataclasses.replace(
         outer,
+        params={**outer.params, "variant": "P2"},
         x={"episode": GatedEpisode()},
         inner={"task": dataclasses.replace(il, policy=policy)},
     )

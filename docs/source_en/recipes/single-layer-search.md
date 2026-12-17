@@ -1,15 +1,15 @@
 # single_layer_search
 
 The most basic RSI building block: **one layer**. The Method proposes
-candidates from X feedback, Y verifies on held-out data, and retention keeps
+candidates from X feedback, Y measures validation accuracy, and retention keeps
 the best by Y.
 
 ```bash
-.venv/bin/python -m recipes.single_layer_search.recipe --out /tmp/sls
+python -m recipes.single_layer_search.recipe --out runs/sls
 ```
 
 Toy task: find the threshold of a one-dimensional classifier.
-`targets = {"threshold": t}`.
+`targets = {"policy": {"threshold": t}}`.
 
 ## The shape
 
@@ -19,17 +19,29 @@ Toy task: find the threshold of a one-dimensional classifier.
 | **X** | accuracy and per-case results on *training* cases |
 | **Y** | accuracy on *held-out* cases, sealed from the Method |
 | **retention** | `retain_best` — keep the best Y |
-| **Claim** | **verified**: Y is measured on data the search never saw |
+| **Claim** | compare candidates on validation cases |
 
-The same `Accuracy` evaluator class serves both roles; only the data differs:
+Run this from the source checkout. Only the training suite shows individual errors.
 
 ```python
-x={"calib": Accuracy(train_cases)},
-y={"heldout": Accuracy(holdout_cases)},
+from recipes.single_layer_search.recipe import Accuracy, CoordinateSearch, make_cases
+from recurva import Controls, LayerDefinition, primary_metric
+
+layer = LayerDefinition(
+    name="search",
+    targets={"policy": {"threshold": 50.0}},
+    method=CoordinateSearch,
+    x={"train": Accuracy(make_cases(1, 60), per_case=True)},
+    y={"heldout": Accuracy(make_cases(2, 60), per_case=False)},
+    objective_x=primary_metric("accuracy"),
+    objective_y=primary_metric("accuracy"),
+    controls=Controls(max_steps=6),
+)
 ```
 
-That is the normal way to build an X/Y pair when the difference is the split,
-not the measurement.
+The first step includes the starting threshold as `center`. Since Y selects a
+winner, compare it with that baseline on independent test tasks before claiming
+a general improvement.
 
 ## When to use it
 
@@ -42,7 +54,7 @@ the inner building block of larger designs.
 - **Overfitting to X is visible.** If the X curve keeps improving while Y
   flattens or declines, the search is fitting the training cases. That
   divergence is the whole reason Y exists.
-- `retain_best` keeps the best Y candidate, not the last one. The Method\'s
+- `retain_best` keeps the best Y candidate, not the last one. The Method's
   final proposal is not automatically its best.
 - Y noise sets your resolution. Measure it before trusting a small gain —
   see [designing an experiment](../development/workflow.md).

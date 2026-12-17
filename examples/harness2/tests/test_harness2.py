@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
+
+import pytest
 
 from examples.harness2 import harness as H
 from examples.harness2 import recursion as R
@@ -83,6 +88,13 @@ def hooks() -> Hooks:
     )
 
 
+def test_mixed_categories_cannot_share_a_library(tmp_path):
+    h = hooks()
+    h.load_task = lambda tid: replace(fake_task(tid), category=tid)
+    with pytest.raises(ValueError, match="same category"):
+        definitions(Config(tmp_path, hooks=h), ["data-file-ops", "doc-ops"])
+
+
 async def test_harness2_two_layers(tmp_path: Path):
     cfg = Config(out=tmp_path, k=1, hooks=hooks())
     exp = Experiment(tmp_path / "exp")
@@ -100,6 +112,8 @@ async def test_harness2_two_layers(tmp_path: Path):
     t2_start = next(e for e in events if e["type"] == "run.started" and e.get("label") == "t2")
     lib = exp.store.read_tree_text(Snapshot.from_json(t2_start["targets"]["library"]))
     assert "harnesses/t1/harness/guardrails.md" in lib and "cue t1" in lib["INDEX.md"]
+    final = exp.store.read_tree_text(result.outputs["library"])
+    assert "cue t1" in final["INDEX.md"] and "cue t2" in final["INDEX.md"]
     # usage was accounted per layer (executor visible, judge sealed)
     assert result.cost["input_tokens"] > 0
     sealed_usage = [e for e in events if e["type"] == "usage" and e["sealed"]]
@@ -139,6 +153,7 @@ async def test_harness2_interrupt_and_resume(tmp_path: Path):
     exp2 = Experiment(tmp_path / "exp")
     resumed = await exp2.run(definitions(cfg, ["t1", "t2"]), resume=True)
     assert resumed.status == "completed"
+    assert "cue t2" in exp2.store.read_tree_text(resumed.outputs["library"])["INDEX.md"]
     s = summary(resumed, exp2.store.events())
     assert s["t2"]["adopted"] == "agg1" and s["t2"]["adopted_reward"] is not None
     # the interrupt takes effect while the rollout's thread is running, so its
@@ -364,7 +379,322 @@ async def test_evaluate_repeats_rollouts_and_averages_per_task(tmp_path: Path, m
     assert rec.metrics["repeats"] == 2.0 and rec.metrics["graded"] == 4.0
     assert abs(rec.metrics["reward_mean"] - 0.3) < 1e-9  # mean of per-task means
     assert sorted(seen) == ["a/r0", "a/r1", "b/r0", "b/r1"]
+    assert result.candidates[0].name == "base:data-file-ops"
+    assert all(":" not in path.name for path in (tmp_path / "rollouts").iterdir())
     assert E._per_task(rec.cases) == {"a": 0.30000000000000004, "b": 0.30000000000000004} or all(
         abs(v - 0.3) < 1e-9 for v in E._per_task(rec.cases).values()
     )
     assert E._per_rep(rec.cases)["a"] == [0.2, 0.4]
+
+
+@pytest.mark.parametrize(("missing", "raises"), [(1, False), (2, False), (1, True)])
+def test_incomplete_evaluation_has_no_mean_or_success(tmp_path, monkeypatch, missing, raises):
+    from examples.harness2 import evaluate, splits
+
+    def execute(task, tree, **kw):
+        ro = fake_execute(task, tree, **kw)
+        if int(kw["label"].split("#")[-1]) < missing:
+            if raises:
+                raise RuntimeError("rollout failed")
+            ro.grade = wb.Grade(None, None, None, "build_error")
+        return ro
+
+    h = hooks()
+    h.execute = execute
+    monkeypatch.setattr(evaluate, "Hooks", lambda **kw: h)
+    monkeypatch.setattr(evaluate, "cleanup_containers", lambda: None)
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("H2_MODEL", "fake")
+    monkeypatch.setattr(splits, "load", lambda: {"by_category": {"doc-ops": {"test": ["t"]}}})
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "evaluate",
+            "--base-only",
+            "--categories",
+            "doc-ops",
+            "--repeats",
+            "2",
+            "--out",
+            str(tmp_path),
+        ],
+    )
+    with pytest.raises(SystemExit) as exc:
+        evaluate.main()
+    assert exc.value.code == 1
+    report = json.loads((tmp_path / "test_summary.json").read_text())
+    row = report["harnesses"]["base:doc-ops"]
+    assert report["status"] == "incomplete"
+    assert row["graded"] == 2 - missing and row["expected"] == 2
+    assert row["reward_mean"] is None and row["per_task"]["t"] is None
+    assert row["per_rep"]["t"].count(None) == missing
+
+
+def test_eval_resume_checks_case_identity_not_just_count(tmp_path, monkeypatch):
+    from examples.harness2 import evaluate
+
+    monkeypatch.setattr(evaluate, "Hooks", lambda **kw: hooks())
+    monkeypatch.setattr(evaluate, "cleanup_containers", lambda: None)
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("H2_MODEL", "fake")
+    argv = ["evaluate", "--base-only", "--categories", "doc-ops", "--out", str(tmp_path)]
+    original = [*argv, "--limit", "1", "--repeats", "2"]
+    monkeypatch.setattr("sys.argv", original)
+    evaluate.main()
+    monkeypatch.setattr("sys.argv", [*original, "--resume"])
+    evaluate.main()
+    path = tmp_path / "test_summary.json"
+    before = path.read_bytes()
+    monkeypatch.setattr("sys.argv", [*argv, "--limit", "2", "--repeats", "1", "--resume"])
+    with pytest.raises(SystemExit) as exc:
+        evaluate.main()
+    assert exc.value.code == 2 and path.read_bytes() == before
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_eval_resume_rejects_changed_or_unrecorded_harness(tmp_path, legacy):
+    from examples.harness2 import evaluate
+    from examples.harness2.recipe import checked_plan
+
+    def layer(text):
+        entry = {"name": "candidate", "category": "doc-ops", "harness": {"prompt.md": text}}
+        return evaluate.definitions([entry], "test", 1, hooks(), tmp_path, 1)
+
+    exp = Experiment(tmp_path / "exp")
+    original = layer("first")
+    if legacy:
+        original = replace(original, params={})
+    else:
+        original = checked_plan(exp, original, model="model", resume=False)
+    assert (await exp.run(original)).status == "completed"
+    reopened = Experiment(tmp_path / "exp")
+    with pytest.raises(ValueError, match="harnesses"):
+        checked_plan(reopened, layer("first" if legacy else "changed"), model="model", resume=True)
+
+
+def test_eval_rejects_empty_run_selection_before_starting_baselines(tmp_path, monkeypatch, capsys):
+    from examples.harness2 import evaluate
+
+    monkeypatch.setattr(evaluate, "adopted_harnesses", lambda _: [{"category": "data-file-ops"}])
+    monkeypatch.setattr(
+        "sys.argv",
+        ["evaluate", "--runs", "other", "--categories", "doc-ops", "--out", str(tmp_path)],
+    )
+    monkeypatch.setattr(
+        evaluate.OpenAIProvider, "from_env", lambda *a, **kw: pytest.fail("model setup")
+    )
+    with pytest.raises(SystemExit) as exc:
+        evaluate.main()
+    assert exc.value.code == 2 and "no adopted harnesses" in capsys.readouterr().err
+
+
+def test_stream_resume_checks_task_order_variant_and_model(tmp_path, monkeypatch):
+    from examples.harness2 import run
+    from examples.harness2.plus.variants import p2
+
+    def layers(cfg, tasks):
+        cfg.hooks = hooks()
+        return definitions(cfg, tasks)
+
+    def gated(cfg, tasks):
+        cfg.hooks = hooks()
+        return p2.make_definitions(cfg, tasks)
+
+    monkeypatch.setattr(run, "cleanup_containers", lambda: None)
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("H2_MODEL", "original")
+    args = ["--out", str(tmp_path), "--tasks", "t1,t2"]
+    run.main(layers, argv=args)
+    run.main(layers, argv=[*args, "--resume"])
+    log = tmp_path / "experiment/events.jsonl"
+    before = log.read_bytes()
+    for factory, tasks, model in (
+        (layers, "t2,t1", "original"),
+        (gated, "t1,t2", "original"),
+        (layers, "t1,t2", "changed"),
+    ):
+        monkeypatch.setenv("H2_MODEL", model)
+        with pytest.raises(SystemExit) as exc:
+            run.main(factory, argv=[*args[:-1], tasks, "--resume"])
+        assert exc.value.code == 2 and log.read_bytes() == before
+
+
+def test_bad_run_path_does_not_create_an_empty_store(tmp_path):
+    from examples.harness2.evaluate import adopted_harnesses
+
+    missing = tmp_path / "missing"
+    with pytest.raises(FileNotFoundError):
+        adopted_harnesses([missing])
+    assert not missing.exists()
+
+
+def test_evaluate_categories_limits_candidates_and_baselines(tmp_path, monkeypatch):
+    from examples.harness2 import evaluate, splits
+
+    entries = [
+        {"task": name, "category": name, "harness": dict(H.SEED)}
+        for name in ("doc-ops", "data-file-ops")
+    ]
+    monkeypatch.setattr(evaluate, "adopted_harnesses", lambda _: entries)
+    monkeypatch.setattr(evaluate, "Hooks", lambda **kw: hooks())
+    monkeypatch.setattr(evaluate, "cleanup_containers", lambda: None)
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("H2_MODEL", "fake")
+    monkeypatch.setattr(
+        splits, "load", lambda: {"by_category": {e["category"]: {"test": ["t"]} for e in entries}}
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        ["evaluate", "--runs", "office", "--categories", "doc-ops", "--out", str(tmp_path)],
+    )
+    evaluate.main()
+    rows = json.loads((tmp_path / "test_summary.json").read_text())["harnesses"]
+    assert set(rows) == {"doc-ops", "base:doc-ops"}
+
+
+def test_failed_judge_does_not_turn_into_a_rule_only_score(tmp_path, monkeypatch):
+    from examples.harness2.llm import LLMError
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/verifier.toml").write_text('[run]\ncommand="true"')
+    cfg = {
+        "score_merge": {"method": "weighted_sum", "rule_weight": 0.5, "llm_weight": 0.5},
+        "llm_judge": {"rubrics": [{"id": "quality"}]},
+    }
+    sandbox = SimpleNamespace(
+        task=SimpleNamespace(path=tmp_path, instruction="task"),
+        put_dir=lambda *_: None,
+        get_dir=lambda _, dest: dest.mkdir(),
+        exec=lambda *a, **kw: SimpleNamespace(output=json.dumps(cfg), exit_code=0),
+    )
+    rules = {"prepare_command": lambda: "", "_rule_command": str}
+    llm = {
+        "_load_rule_reward": lambda _: {"reward": 1.0},
+        "_load_artifact_manifest": lambda _: [],
+        "_artifact_records": lambda _: [],
+        "_load_artifact_evidence": lambda **kw: [],
+        "_missing_artifact_result": lambda *_: None,
+        "_render_prompt": lambda **kw: "prompt",
+    }
+    monkeypatch.setattr(wb, "_verifier_helpers", lambda: (rules, llm))
+
+    def unavailable(*a, **kw):
+        raise LLMError("timeout")
+
+    grade = wb.grade(sandbox, tmp_path, SimpleNamespace(chat=unavailable))
+    assert grade.status == "judge_unavailable" and grade.rule_score == 1.0
+    assert grade.reward is None
+    cfg["score_merge"]["method"] = "weighted_sun"
+    judge = SimpleNamespace(chat=lambda *a, **kw: pytest.fail("unexpected model request"))
+    bad = wb.grade(sandbox, tmp_path, judge)
+    assert bad.status == "invalid_judge_config" and bad.reward is None
+    cfg["score_merge"]["method"] = "weighted_sum"
+    cfg["score_merge"]["llm_weight"] = 0
+    assert wb.grade(sandbox, tmp_path, judge).reward == 1.0
+    cfg["score_merge"]["llm_weight"] = 0.5
+    llm["_missing_artifact_result"] = lambda *_: {"score": 0}
+    assert wb.grade(sandbox, tmp_path, SimpleNamespace()).reward == 0.5
+    cfg["score_merge"]["llm_weight"] = -1
+    assert wb.grade(sandbox, tmp_path, None).status == "invalid_judge_config"
+    cfg["llm_judge"]["rubrics"] = []
+    cfg["score_merge"] = {"method": "rule_only"}
+    assert wb.grade(sandbox, tmp_path, None).reward == 1.0
+    (tmp_path / "tests/judge.yaml").touch()
+    sandbox.exec = lambda *a, **kw: SimpleNamespace(output="bad yaml", exit_code=1)
+    assert wb.grade(sandbox, tmp_path, None).status == "invalid_judge_config"
+
+
+def test_run_all_propagates_child_failure(tmp_path, monkeypatch):
+    from examples.harness2 import run
+
+    codes = iter([0, 1, 0])
+    monkeypatch.setattr(
+        run.subprocess, "Popen", lambda *a, **kw: SimpleNamespace(pid=1, wait=lambda: next(codes))
+    )
+    monkeypatch.setattr(run.signal, "signal", lambda *_: None)
+    with pytest.raises(SystemExit) as exc:
+        run.main(argv=["--category", "all", "--out", str(tmp_path)])
+    assert exc.value.code == 1
+    assert list(codes) == []
+
+
+def test_run_preserves_ungraded_tasks_and_signals_incomplete(tmp_path, monkeypatch):
+    from examples.harness2 import run
+
+    def ungraded(task, tree, **kw):
+        ro = fake_execute(task, tree, **kw)
+        if task.task_id == "t1" or kw["label"] == "agg1":
+            ro.grade = wb.Grade(None, 1.0, None, "judge_unavailable")
+        return ro
+
+    def layers(cfg, tasks):
+        cfg.hooks = hooks()
+        cfg.hooks.execute = ungraded
+        return definitions(cfg, tasks)
+
+    monkeypatch.setattr(run, "cleanup_containers", lambda: None)
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("H2_MODEL", "fake")
+    with pytest.raises(SystemExit) as exc:
+        run.main(layers, argv=["--tasks", "t1,t2", "--out", str(tmp_path)])
+    assert exc.value.code == 1
+    report = json.loads((tmp_path / "summary.json").read_text())
+    assert report["status"] == "incomplete"
+    first, second = report["tasks"]["t1"], report["tasks"]["t2"]
+    assert first["oracle_best"] is None and first["base"] is None
+    assert first["adopted"] == "agg1" and first["rewards"]["agg1"] is None
+    assert second["score"] is None and second["base"] is not None
+
+
+def test_baseline_does_not_average_partial_results(tmp_path, monkeypatch):
+    from examples.harness2 import baseline
+
+    def ungraded(task, tree, **kw):
+        ro = fake_execute(task, tree, **kw)
+        if kw["label"] == "base2":
+            ro.grade = wb.Grade(None, None, None, "build_error")
+        return ro
+
+    monkeypatch.setattr(baseline.ChatClient, "from_env", FakeClient)
+    monkeypatch.setattr(baseline.wb, "load_task", fake_task)
+    monkeypatch.setattr(baseline, "execute", ungraded)
+    monkeypatch.setattr(
+        "sys.argv", ["baseline", "--tasks", "t", "--attempts", "2", "--out", str(tmp_path)]
+    )
+    with pytest.raises(SystemExit) as exc:
+        baseline.main()
+    assert exc.value.code == 1
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert report["mean_reward"] is None and report["graded"] == 1 and report["n"] == 2
+    assert report["results"][1]["grade_status"] == "build_error"
+
+
+def test_model_must_be_explicit_or_configured(monkeypatch):
+    from examples.harness2.llm import ChatClient, LLMError
+
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.delenv("H2_MODEL", raising=False)
+    with pytest.raises(LLMError, match="H2_MODEL"):
+        ChatClient.from_env()
+    assert ChatClient.from_env(model="explicit").model == "explicit"
+    monkeypatch.setenv("H2_MODEL", "configured")
+    assert ChatClient.from_env().model == "configured"
+
+
+def test_eval_rejects_partially_matched_only(tmp_path, monkeypatch, capsys):
+    from examples.harness2 import evaluate
+
+    argv = ["evaluate", "--base-only", "--categories", "doc-ops", "--out", str(tmp_path)]
+    monkeypatch.setattr("sys.argv", [*argv, "--only", "typo,base:doc-ops"])
+    monkeypatch.setattr(
+        evaluate.OpenAIProvider, "from_env", lambda *a, **kw: pytest.fail("model setup")
+    )
+    with pytest.raises(SystemExit) as exc:
+        evaluate.main()
+    assert exc.value.code == 2 and "typo" in capsys.readouterr().err

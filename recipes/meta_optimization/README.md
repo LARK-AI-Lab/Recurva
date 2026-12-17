@@ -14,7 +14,7 @@ LayerRun "meta" (outer, search hyperparameters)
       ├─ LayerRun "inner" on task b → retained Y ─┼─ mean → outer X → method
       └─ ...                                     ┘
     Outer Y (same evaluator on held-out tasks e and f) → mean → sealed outer Y
-  Finish    retain_best selects by outer Y
+  Finish    retain_complete checks coverage, then selects by outer Y
 ```
 
 | Component | Outer layer | Inner layer |
@@ -23,16 +23,27 @@ LayerRun "meta" (outer, search hyperparameters)
 | Method | `MetaSearch` starts with a grid, then refines the best settings on X. | `InnerSearch` gets three steps with the proposed settings. |
 | X | Mean delivered inner Y on training tasks. | Accuracy on training cases within one task. |
 | Y | Mean delivered inner Y on held-out tasks, sealed from the outer method. | Accuracy on held-out cases within the task. |
-| Who uses Y | The developer and outer `retain_best`. | The trusted outer evaluator with permission from the nesting policy, and inner `retain_best`. |
+| Who uses Y | The developer and outer `retain_complete`. | The trusted outer evaluator with permission from the nesting policy, and inner `retain_best`. |
 | Evidence of improvement | Compare search strategies on held-out tasks. | Compare thresholds on held-out cases. |
 
 ## Implementation notes
 
 - **Split the tasks as well as the cases.** Settings that work on the training
-  tasks can overfit. Outer Y measures performance on separate tasks.
+  tasks can overfit. Both splits must be nonempty, disjoint and free of
+  duplicates. The evaluator chooses the task and takes only `initial_step`
+  and `decay` from the proposal.
+- **Keep comparisons reproducible.** Ties on X favor the first committed
+  candidate. Each refinement halves the search radius. The default run tests
+  eight distinct settings. Each candidate records the mean and range of the
+  delivered scores across tasks.
+- **Require complete results.** Every inner search must finish its three
+  steps, produce finite Y scores and retain a threshold. A failed evaluation
+  or exhausted child invalidates the comparison. `retain_complete` checks
+  every outer Y before delegating to `retain_best`. Measure the winner again
+  on fresh tasks to estimate transfer.
 - **Authorize the trusted evaluator.** With `observe={"status","retained","y","cost"}`,
   the evaluator can read child Y and aggregate it across training tasks.
-  The outer method receives the aggregate through `ctx.feedback.views()`.
+  The outer method uses the mean from its X feedback.
 - **Define the parent suites explicitly.** Reading child Y does not automatically
   create a parent metric. Here `train_tasks` produces outer X and `heldout_tasks`
   produces outer Y. The outer method never sees the latter scores.

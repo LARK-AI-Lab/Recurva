@@ -2,17 +2,6 @@
   <img src="assets/Recurva-capital-color.png" alt="Recurva" width="420">
 </p>
 
-<p align="center">
-  <!-- Add the arXiv URL to the first anchor and the Read the Docs URL to the second. -->
-  <a><img src="https://img.shields.io/badge/arXiv-Technical%20Report-B31B1B" alt="Technical Report"></a>
-  &nbsp;
-  <a><img src="https://img.shields.io/badge/docs-Read%20the%20Docs-8A2BE2" alt="Documentation"></a>
-</p>
-
-<!-- ## News -->
-
-<!-- - **2026-12-15** — Release Recurva v0.0.1 -->
-
 ## Why Recurva?
 
 Recurva is a Python framework for **recursive self-improvement (RSI)**. Its [nested-loop protocol](docs/source_en/guides/nested-layers.md) lets you **compose different improvement algorithms at any depth through a single interface**.
@@ -95,7 +84,8 @@ Read skills/SOP.md and walk me through it.
 
 [Core concepts](docs/source_en/get-started/core-concepts.md) ·
 [Recipes](recipes/README.md) ·
-[Examples](examples/) ·
+[WorkBuddy](examples/harness2/README.md) ·
+[Harvey LAB](examples/harvey/README.md) ·
 [Development skills](skills/README.md) ·
 [Observability](docs/source_en/guides/observability.md)
 
@@ -110,10 +100,4 @@ Read skills/SOP.md and walk me through it.
 
 ## Acknowledgement
 
-We thank the [Harness²](https://github.com/google-research/harness2) for sharing their implementation.
-
-## Citation
-
-```
-
-```
+We thank the [Harness²](https://github.com/google-research/harness2) authors for sharing their implementation.

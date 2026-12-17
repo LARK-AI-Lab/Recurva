@@ -36,7 +36,7 @@ extensions = [
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 root_doc = "index"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
-templates_path = ["_templates"]
+html_use_index = False
 
 # Markdown: tables, maths and ::: fences, plus heading anchors so pages can
 # link to a section of another page.

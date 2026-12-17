@@ -5,7 +5,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from .aggregate_test100 import read_selected_seals
+from .aggregate_test100 import ARMS, read_full_seals, read_selected_seals
 from .harness_audit import audit as audit_harnesses
 from .offline_outputs import collect, materialize
 from .pilot_report import paired_report, render_markdown
@@ -95,13 +95,19 @@ def main(argv=None):
     versions = None
     if args.grade_selected:
         inputs, _, versions = _selected_test_comparison(args, cohorts, manifest)
-    else:
-        if (
-            manifest
-            and manifest.get("split") == "test"
-            and cohorts.keys() != manifest["areas"].keys()
-        ):
+    elif manifest and manifest.get("split") == "test":
+        if cohorts.keys() != manifest["areas"].keys():
             raise ValueError("All declared test domains must seal before grading")
+        if args.allow_reused_base:
+            raise ValueError("Full test grading requires matching execution identities")
+        inputs, _, _ = read_full_seals(args.project, args.specs, cohorts)
+    else:
+        # A missing test manifest must not downgrade the run to an unregistered pilot.
+        for area in cohorts:
+            for arm in ARMS:
+                path = args.specs / area / f"{area}-{arm}.spec.json"
+                if json.loads(path.read_bytes()).get("split") == "test":
+                    raise ValueError("Test grading requires a registered 100-task test manifest")
         inputs = collect(args.specs, cohorts, allow_reused_base=args.allow_reused_base)
     args.output.mkdir(parents=True, exist_ok=False)
     (args.output / "inputs.json").write_text(json.dumps(inputs, ensure_ascii=False))

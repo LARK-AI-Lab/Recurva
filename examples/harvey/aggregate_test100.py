@@ -33,13 +33,13 @@ def _read_json(path, expected_sha=None):
     return json.loads(data)
 
 
-def _fixed_plan(project, specs):
+def registered_order(project, seed):
+    """Verify the same split and task order before preparing, running or grading."""
     locks = project / "downstreams/tasks/docs/harvey-harness2"
     split = _read_json(locks / "split.lock.json", SPLIT_SHA256)
     registered = _read_json(locks / "stream-orders.json", ORDERS_SHA256)
-    manifest = _read_json(specs / "manifest.json")
-    orders = [order for order in registered["orders"] if order["seed"] == manifest["seed"]]
-    if len(orders) != 1 or type(manifest["seed"]) is not int:
+    orders = [order for order in registered["orders"] if order["seed"] == seed]
+    if len(orders) != 1 or type(seed) is not int:
         raise ValueError("Expected one registered test order in the run manifest")
     order = orders[0]
     test, dev = set(split["test"]), set(split["dev"])
@@ -55,7 +55,17 @@ def _fixed_plan(project, specs):
         or set(order_ids) != test
         or len(by_area) != 24
         or by_area != order["within_domain_order"]
-        or manifest["split"] != "test"
+    ):
+        raise ValueError("Expected the fixed 100 test tasks across 24 areas")
+    return order
+
+
+def _fixed_plan(project, specs):
+    manifest = _read_json(specs / "manifest.json")
+    order = registered_order(project, manifest["seed"])
+    by_area = order["within_domain_order"]
+    if (
+        manifest["split"] != "test"
         or manifest["total_tasks"] != 100
         or manifest["areas"] != {area: len(tasks) for area, tasks in by_area.items()}
     ):
@@ -63,10 +73,10 @@ def _fixed_plan(project, specs):
     return order, by_area
 
 
-def _comparison_models(specs, cohorts, by_area):
+def _comparison_models(specs, areas, by_area):
     shared_settings = None
     models = {}
-    for area, area_root in cohorts.items():
+    for area in areas:
         tasks = by_area[area]
         for arm in ARMS:
             spec = _read_json(specs / area / f"{area}-{arm}.spec.json")
@@ -87,15 +97,35 @@ def _comparison_models(specs, cohorts, by_area):
                     for role in ("solver", "improver", "judge")
                 }
             shared_settings = settings
-            online = area_root / arm
-            if not (store_path(online) / "objects").is_dir():
-                raise ValueError(f"Expected a sealed online store for {area}/{arm}")
     return models
 
 
-def _read_seals(specs, cohorts, by_area):
+def validate_run_specs(project, specs, areas):
+    """Check online inputs before any arm has a store or dispatches work."""
+    _, by_area = _fixed_plan(project, specs)
+    _comparison_models(specs, areas, by_area)
+
+
+def _read_seals(specs, cohorts, by_area, *, allow_mixed_versions=False):
     models = _comparison_models(specs, cohorts, by_area)
-    return collect(specs, cohorts), models
+    for area, area_root in cohorts.items():
+        for arm in ARMS:
+            online = area_root / arm
+            if not (store_path(online) / "objects").is_dir():
+                raise ValueError(f"Expected a sealed online store for {area}/{arm}")
+    if allow_mixed_versions:
+        entries, versions = collect_with_versions(specs, cohorts)
+        return entries, models, versions
+    return collect(specs, cohorts), models, None
+
+
+def read_full_seals(project, specs, cohorts):
+    """Require the same comparison inputs for full grading and final reporting."""
+    order, by_area = _fixed_plan(project, specs)
+    if cohorts.keys() != by_area.keys():
+        raise ValueError("All declared test domains must seal before grading")
+    entries, models, _ = _read_seals(specs, cohorts, by_area)
+    return entries, models, order
 
 
 def read_selected_seals(project, specs, cohorts, *, allow_mixed_versions=False):
@@ -103,11 +133,7 @@ def read_selected_seals(project, specs, cohorts, *, allow_mixed_versions=False):
     _, by_area = _fixed_plan(project, specs)
     if not cohorts or not cohorts.keys() < by_area.keys():
         raise ValueError("--grade-selected requires a proper subset of registered test domains")
-    models = _comparison_models(specs, cohorts, by_area)
-    if allow_mixed_versions:
-        entries, versions = collect_with_versions(specs, cohorts)
-        return entries, models, versions
-    return collect(specs, cohorts), models, None
+    return _read_seals(specs, cohorts, by_area, allow_mixed_versions=allow_mixed_versions)
 
 
 def _index(entries):
@@ -192,16 +218,27 @@ def _summarize(rows):
     return {"n": len(rows), "n_paired": n_paired, "arms": arms, "metrics": metrics}
 
 
-def _position_contrast(by_area, first, later):
-    """Keep each area's first and later differences together in every draw."""
+def _percentile_ci95(draws):
+    if len(draws) < 2:
+        return None
+    draws.sort()
+    last = len(draws) - 1
+    return [round(draws[int(p * last)], 6) for p in (0.025, 0.975)]
+
+
+def _area_bootstrap(by_area, first, later):
+    """Resample whole areas for overall sensitivity and the position contrast."""
+    overall_ci = {}
     estimates = {}
     for metric, field in METRICS:
         first_delta = first["metrics"][metric]["delta"]
         later_delta = later["metrics"][metric]["delta"]
+        overall_ci[metric] = None
         estimates[metric] = {"delta": None, "ci95": None}
-        if first_delta is None or later_delta is None:
+        if first_delta is None or (later["n"] and later_delta is None):
             continue
-        estimates[metric]["delta"] = later_delta - first_delta
+        if later_delta is not None:
+            estimates[metric]["delta"] = later_delta - first_delta
         if len(by_area) < 2:
             continue
         clusters = []
@@ -209,18 +246,19 @@ def _position_contrast(by_area, first, later):
             diffs = [row["arms"][ARMS[1]][field] - row["arms"][ARMS[0]][field] for row in rows]
             clusters.append((diffs[0], math.fsum(diffs[1:]), len(diffs) - 1))
         rng = random.Random(BOOTSTRAP_SEED)
-        draws = []
+        overall_draws, position_draws = [], []
         for _ in range(BOOTSTRAP_RESAMPLES):
             sampled = rng.choices(clusters, k=len(clusters))
             first_values, later_totals, later_counts = zip(*sampled, strict=True)
             n_later = sum(later_counts)
+            # Pool tasks in the draw. A large area contributes more pairs.
+            total = math.fsum(later_totals)
+            overall_draws.append((math.fsum(first_values) + total) / (len(sampled) + n_later))
             if n_later:
-                draws.append(math.fsum(later_totals) / n_later - fmean(first_values))
-        if len(draws) >= 2:
-            draws.sort()
-            last = len(draws) - 1
-            estimates[metric]["ci95"] = [round(draws[int(p * last)], 6) for p in (0.025, 0.975)]
-    return {"n_areas": len(by_area), "metrics": estimates}
+                position_draws.append(total / n_later - fmean(first_values))
+        overall_ci[metric] = _percentile_ci95(overall_draws)
+        estimates[metric]["ci95"] = _percentile_ci95(position_draws)
+    return overall_ci, {"n_areas": len(by_area), "metrics": estimates}
 
 
 def summarize(order, sealed, results):
@@ -254,6 +292,7 @@ def summarize(order, sealed, results):
     overall = _summarize(rows)
     first = _summarize(by_position[1])
     later = _summarize([row for row in rows if row["position"] > 1])
+    overall["area_cluster_ci95"], contrast = _area_bootstrap(by_area, first, later)
     return {
         "schema": "harvey.test100.aggregate/v1",
         "seed": order["seed"],
@@ -264,7 +303,7 @@ def summarize(order, sealed, results):
         "by_area": {area: _summarize(by_area[area]) for area in sorted(by_area)},
         "by_position": {str(pos): _summarize(by_position[pos]) for pos in sorted(by_position)},
         "first_vs_later": {"first": first, "later": later},
-        "later_minus_first": _position_contrast(by_area, first, later),
+        "later_minus_first": contrast,
         "tasks": rows,
     }
 
@@ -273,16 +312,16 @@ def aggregate(project, root, specs=None, grades=None):
     """Read the registered specs, terminal online runs, and detached grade rows."""
     specs = specs if specs is not None else root / "specs"
     grades = grades if grades is not None else root / "graded"
-    order, by_area = _fixed_plan(project, specs)
-    cohorts = {area: root / area for area in sorted(by_area)}
-    sealed, models = _read_seals(specs, cohorts, by_area)
+    areas = _read_json(specs / "manifest.json")["areas"]
+    cohorts = {area: root / area for area in sorted(areas)}
+    sealed, models, order = read_full_seals(project, specs, cohorts)
     if _index(_read_json(grades / "inputs.json")) != _index(sealed):
         raise ValueError("Detached grader inputs differ from the sealed 100-task comparison")
     results_path = grades / "results.json"
     results = _read_json(results_path) if results_path.exists() else []
     report = summarize(order, sealed, results)
     report["models"] = models
-    report["telemetry"] = telemetry(root, sorted(by_area), grading=grades)
+    report["telemetry"] = telemetry(root, sorted(cohorts), grading=grades)
     return report
 
 
@@ -463,6 +502,21 @@ def render_markdown(report):
             "The 95% intervals resample paired task deltas "
             f"for {report['bootstrap']['resamples']:,} draws within each group. "
             "Intervals require at least two complete pairs and use the observed seed.",
+            "",
+            "### Overall sensitivity to shared experience",
+            "",
+            "Tasks within a practice area can share lessons. This sensitivity analysis "
+            "resamples whole areas with replacement and weights each paired task equally. "
+            "It uses the same overall differences and requires complete grades and at least "
+            "two areas.",
+            "",
+            "| Metric | Overall difference (pp) | 95% area-cluster CI (pp) |",
+            "| --- | ---: | --- |",
+            *(
+                f"| {label} | {_percent(overall['metrics'][metric]['delta'], signed=True)} | "
+                f"{_interval(overall['area_cluster_ci95'][metric])} |"
+                for metric, label in (("macro_partial", "Macro Partial"), ("all_pass", "All-pass"))
+            ),
             "",
             "## Practice areas",
             "",

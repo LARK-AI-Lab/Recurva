@@ -1,12 +1,4 @@
-"""P1: Harness^2 without Recurva (reference behaviour and timing baseline).
-
-    .venv/bin/python -m examples.harness2.standalone \
-        --out runs/p1 --tasks ticket-weekly-L3-010 --k 1
-
-Tasks run as a stream (one domain library, oldest first), like
-``harness2.core.schedule.run_domain``.  Sealed grades are written to
-``report.json`` only; they never enter any decision context.
-"""
+"""Run Harness^2 outside Recurva with one score-blind library per domain."""
 
 from __future__ import annotations
 

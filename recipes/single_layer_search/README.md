@@ -23,9 +23,11 @@ LayerRun "search"
 
 ## Implementation notes
 
+- When X scores tie, the earliest committed candidate wins. Evaluator latency
+  cannot change which threshold the next step explores.
 - Submit the starting threshold alongside the first proposals to establish a baseline on Y.
 - X can include detailed feedback. The method reads `ctx.feedback.views()` and has no Y score in that view.
-- If calibration accuracy rises while held-out accuracy stalls, check for overfitting. Compare `x:train:accuracy` and `y:heldout:accuracy` in the report.
+- If calibration accuracy rises while held-out accuracy stalls, check for overfitting. Compare `x:train:accuracy` and `y:heldout:accuracy` in the HTML report.
 - `state()` and `load_state()` preserve the search step size across interruptions. Pass `resume=True` to continue.
 
 ```bash

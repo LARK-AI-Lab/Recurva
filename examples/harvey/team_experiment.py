@@ -1,4 +1,4 @@
-"""Run Harvey's original score-blind k=1 transitions on the team's two Recurva layers."""
+"""Score-blind Harvey task and stream layers for Harness² (k=1)."""
 
 import json
 from collections.abc import Mapping

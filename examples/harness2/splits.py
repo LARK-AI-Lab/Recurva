@@ -1,4 +1,4 @@
-"""Fixed stream / val / test split of WorkBuddy-Bench Office (shared by all A/B groups).
+"""Fixed stream / val / test split of WorkBuddy-Bench Office.
 
     .venv/bin/python -m examples.harness2.splits --write
 

@@ -1,4 +1,4 @@
-"""Coordinate the 24-area (100 test) paired Harvey Base/H2 run and offline Kimi-K3 grading."""
+"""Coordinate paired Harvey Base/H2 runs and offline grading across 24 areas."""
 
 import argparse
 import concurrent.futures
@@ -12,6 +12,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+from examples.harvey.aggregate_test100 import validate_run_specs
 from examples.harvey.paths import store_path
 
 
@@ -80,14 +81,21 @@ def main():
     )
     p.add_argument("--primary-env", type=Path, required=True)
     p.add_argument("--second-env", type=Path, required=True)
-    p.add_argument("--areas", nargs="*", default=None)
-    p.add_argument("--grade-selected", action="store_true")
+    p.add_argument("--areas", nargs="+")
+    grading = p.add_mutually_exclusive_group()
+    grading.add_argument("--grade-selected", action="store_true")
     p.add_argument("--allow-mixed-versions", action="store_true")
-    p.add_argument("--skip-grade", action="store_true", help="Run online arms only")
-    p.add_argument("--graded-subdir", default="graded")
+    grading.add_argument("--skip-grade", action="store_true", help="Run online arms only")
+    p.add_argument("--graded-subdir", help="Default: graded-selected for subsets, graded otherwise")
     args = p.parse_args()
     if args.allow_mixed_versions and not args.grade_selected:
         p.error("--allow-mixed-versions requires --grade-selected")
+    if args.workers < 1:
+        p.error("--workers must be positive")
+    if args.graded_subdir and (
+        Path(args.graded_subdir).name != args.graded_subdir or args.graded_subdir == ".."
+    ):
+        p.error("--graded-subdir must be a directory name under --out")
 
     if args.wait_pid is not None:
         print(f"Waiting for PID {args.wait_pid} before launching test100...", flush=True)
@@ -97,7 +105,7 @@ def main():
         return
 
     project = args.project.resolve()
-    team = Path(__file__).resolve().parents[2]
+    repo = Path(__file__).resolve().parents[2]
     specs = args.specs.resolve()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -107,9 +115,12 @@ def main():
     areas = args.areas if args.areas else all_areas
     if len(set(areas)) != len(areas) or set(areas) - set(all_areas):
         p.error("--areas must name distinct domains from the test manifest")
-    if args.allow_mixed_versions and len(areas) == len(all_areas):
-        p.error("--allow-mixed-versions requires a proper subset of registered test domains")
+    if args.grade_selected and len(areas) == len(all_areas):
+        p.error("--grade-selected requires a proper subset of registered test domains")
+    if args.grade_selected and args.graded_subdir == "graded":
+        p.error("--grade-selected requires a separate output directory")
 
+    validate_run_specs(project, specs, areas)
     cfg1 = dotenv_values(args.primary_env)
     cfg2 = dotenv_values(args.second_env)
     key1 = cfg1["OPENAI_API_KEY"].strip()
@@ -118,7 +129,7 @@ def main():
 
     env = dict(
         os.environ,
-        PYTHONPATH=str(team),
+        PYTHONPATH=str(repo),
         RSI_LAB_API_KEY=key2,
         RSI_LAB_API_KEY_POOL=f"{key1},{key2}",
         RSI_LAB_BASE_URL=base_url,
@@ -181,7 +192,7 @@ def main():
                 cmd.append("--resume")
             log_path = area_dir / f"{arm}.log"
             with log_path.open("ab") as log:
-                proc = subprocess.run(cmd, cwd=team, env=env, stdout=log, stderr=log)
+                proc = subprocess.run(cmd, cwd=repo, env=env, stdout=log, stderr=log)
             ok = proc.returncode == 0 and _is_sealed(arm_dir)
             with lock:
                 status[area][arm] = "sealed" if ok else f"failed(rc={proc.returncode})"
@@ -212,7 +223,8 @@ def main():
         print(f"Selected areas completed; waiting for {len(missing)} other arm seals.", flush=True)
         return
 
-    graded_dir = out / args.graded_subdir
+    subdir = args.graded_subdir or ("graded-selected" if args.grade_selected else "graded")
+    graded_dir = out / subdir
     grade_cmd = [
         sys.executable,
         "-m",
@@ -225,14 +237,14 @@ def main():
         "--output",
         str(graded_dir),
     ]
-    if args.grade_selected and len(grade_areas) < len(all_areas):
+    if args.grade_selected:
         grade_cmd.append("--grade-selected")
     if args.allow_mixed_versions:
         grade_cmd.append("--allow-mixed-versions")
     for area in grade_areas:
         grade_cmd.extend(["--cohort", f"{area}={out / area}"])
-    with (out / f"{args.graded_subdir}.log").open("wb") as log:
-        rc = subprocess.run(grade_cmd, cwd=team, env=env, stdout=log, stderr=log).returncode
+    with (out / f"{subdir}.log").open("wb") as log:
+        rc = subprocess.run(grade_cmd, cwd=repo, env=env, stdout=log, stderr=log).returncode
     sys.exit(rc)
 
 

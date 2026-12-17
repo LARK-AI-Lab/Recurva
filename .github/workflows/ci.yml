@@ -41,6 +41,11 @@ jobs:
       - name: Pytest
         run: make test
 
+      - name: Build documentation with warnings as errors
+        run: |
+          make docs-deps
+          make docs
+
       - name: Build the distribution and check the installed wheel
         run: |
           export UV_PYTHON_INSTALL_DIR="$PWD/.python"

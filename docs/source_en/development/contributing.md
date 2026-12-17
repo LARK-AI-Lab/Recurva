@@ -6,8 +6,9 @@
 make check      # ruff format --check, ruff check, mypy, pytest
 ```
 
-Everything must pass before a change is done. The suite is fast — about twelve
-seconds — and runs offline: no model calls, no containers.
+The offline tests use simulated models and tasks. Some integrations skip
+when external resources are absent. Run `make docs` for documentation
+changes. CI builds the site with warnings treated as errors.
 
 | Target | What it runs |
 |---|---|
@@ -20,8 +21,8 @@ seconds — and runs offline: no model calls, no containers.
 
 ## Conventions
 
-- **Pin everything.** Dependencies use `==` throughout, and `uv.lock` is
-  committed.
+- Commit `uv.lock` and keep the pinned development and documentation
+  environments reproducible.
 - **Line length 100**, enforced by ruff. Prompt text is exempted per file in
   `pyproject.toml`, because wrapping it would change the prompt.
 - **Type annotations throughout `recurva`** — mypy runs strict there.
@@ -46,7 +47,7 @@ The site is Markdown via MyST, built by Sphinx with the ReadTheDocs theme.
 ```bash
 make docs-deps
 make docs
-open docs/source_en/_build/html/index.html
+python -m http.server --bind 127.0.0.1 --directory docs/source_en/_build/html
 ```
 
 The build uses `-W`, so any broken cross-reference or page missing from the

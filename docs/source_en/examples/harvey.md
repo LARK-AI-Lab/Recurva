@@ -1,11 +1,13 @@
 # Harvey LAB
 
-A second real experiment: score-blind two-level Harness² on the **Harvey Legal
-Agent Benchmark**, with a paired base-versus-improved comparison across 24 practice
-areas.
+This example compares a fixed harness with score-blind, two-level Harness²
+on the **Harvey Legal Agent Benchmark** across 24 practice areas.
 
-See `examples/harvey/README.md` for setup and commands, and
-`examples/harvey/TEST100.md` for run notes and recovery procedures.
+```{important}
+A live run needs external task code, data, a LAB checkout, the arm spec and
+Podman. The repository includes synthetic offline tests. See
+`examples/harvey/README.md` for the required checkouts and paths.
+```
 
 ## Shape
 
@@ -20,12 +22,11 @@ The score-blindness is enforced structurally: a `no_scores` guard in the planner
 keeps any score or rubric field out of the online state. The run writes a
 `sealed.json` at the end, and grading happens separately.
 
-## What is interesting about it
+## Integration
 
-**A real external agent as the executor.** The agent is not ours and runs in its
-own environment; `lab_executor.py` bridges it to `ctx.chat`, and `lab_worker.py`
-runs inside the container. If you need to drive an external agent from this
-runtime, that pair is the pattern to copy.
+**External execution.** `lab_executor.py` starts `lab_worker.py` as a host
+subprocess. The worker invokes the LAB actor in Podman and forwards model
+calls to `ctx.chat` over standard input and output.
 
 **A custom provider.** `key_provider.py` rotates multiple API keys with
 cooldowns and backoff, built by subclassing `OpenAIProvider` and reusing
@@ -33,21 +34,19 @@ cooldowns and backoff, built by subclassing `OpenAIProvider` and reusing
 frame-level validation of streaming usage. Both are worth reading before you
 write your own — see [Models and providers](../guides/models.md).
 
-**Paired comparison as the design.** Both arms run on the same 100 tasks in the
-same order, so the comparison is paired rather than between-groups.
+**Paired comparison.** Both arms run on the same 100 tasks in the same order.
+The report keeps missing grades separate from confirmed task failures.
 
 ## Running it
 
-Run `uv sync --extra harvey` to install the Python helper dependency.
+Run `uv sync --locked --extra harvey` to install the Python helper dependency.
 You also need Podman, a separate project checkout containing
 `downstreams/tasks/src/gear_tasks/harvey/`, the Harvey LAB source, and task
 data. The default profile in `run_with_key.py` also loads the upstream
 Harness² source. See `examples/harvey/README.md` for paths and configuration.
 
 ```{note}
-The recovery and monitoring scripts used during the original run were
-one-off operational tooling and are not shipped. The coordinator keeps ordinary
-resume: it skips sealed arms and resumes intact ones. Runs that ended in a
+The coordinator skips sealed arms and resumes intact ones. Runs that ended in a
 failed terminal state are not resumed in place — see
 [Interrupt and resume](../guides/resume.md).
 ```
