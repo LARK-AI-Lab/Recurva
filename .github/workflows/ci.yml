@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: CI checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up locked Python environment
+        run: bash scripts/bootstrap.sh
+
+      - name: Ruff format
+        run: make format
+
+      - name: Ruff lint
+        run: make lint
+
+      - name: Mypy
+        run: make typecheck
+
+      - name: Pytest
+        run: make test
+
+      - name: Build documentation with warnings as errors
+        run: |
+          make docs-deps
+          make docs
+
+      - name: Build the distribution and check the installed wheel
+        run: |
+          export UV_PYTHON_INSTALL_DIR="$PWD/.python"
+          uv="$PWD/.tools/bootstrap/bin/uv"
+          "$uv" build
+          "$uv" venv --python "$PWD/.venv/bin/python" "$RUNNER_TEMP/wheel"
+          py="$RUNNER_TEMP/wheel/bin/python"
+          "$uv" pip install --python "$py" dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$py" -I -c 'from recurva import Experiment, LayerDefinition'
+          "$py" -I -m recurva.report --help

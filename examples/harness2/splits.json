@@ -1,0 +1,152 @@
+{
+  "seed": 0,
+  "quotas": {
+    "data-file-ops": {
+      "stream": 10,
+      "val": 5,
+      "test": 9
+    },
+    "doc-ops": {
+      "stream": 7,
+      "val": 3,
+      "test": 7
+    },
+    "automation-workdir": {
+      "stream": 3,
+      "val": 2,
+      "test": 4
+    }
+  },
+  "by_category": {
+    "automation-workdir": {
+      "stream": [
+        "calendar-dida-sync-state",
+        "cloudagent-sdk-doc-validation-report",
+        "daily-creation-checkpoint-recovery"
+      ],
+      "val": [
+        "deepep-api-source-anchor-explain",
+        "recruiting-search-skill-mock-mcp-hardened"
+      ],
+      "test": [
+        "api-usage-explain-cli-l3-001",
+        "delivery-package-readonly-diff",
+        "priority-sync-notification-pipeline",
+        "release-phase-gate-progression"
+      ]
+    },
+    "data-file-ops": {
+      "stream": [
+        "device-incident-attribution-L5-037",
+        "drug-inventory-split-L2-006",
+        "health-quote-L2-003",
+        "kline-signal-segments-L4-012",
+        "market-daily-brief-a-share-recap",
+        "portfolio-valuation-limits-L4-009",
+        "stock-fund-return-compare-L3-010",
+        "subscription-credit-reconcile-L4-024",
+        "trade-pnl-positions-L4-007",
+        "warranty-recovery-allocation-L5-033"
+      ],
+      "val": [
+        "execution-closeout-reconcile-L4-003-successor",
+        "json-screener-summary-L4-004",
+        "rank-ic-topn-L4-001",
+        "rule-based-stock-exclusion-L4-011",
+        "static-strategy-signal-report-L3-015"
+      ],
+      "test": [
+        "channel-period-compare-L4-017",
+        "contract-extract-L3-014",
+        "crypto-backtest-chain-L4-002",
+        "indicator-window-rules-L4-005",
+        "invoice-email-archive-manifest",
+        "procurement-reconcile-L3-015",
+        "safety-inspection-extract-L4-019",
+        "service-channel-ticket-daily",
+        "ticket-weekly-L3-010"
+      ]
+    },
+    "doc-ops": {
+      "stream": [
+        "effective-control-state-L5-036",
+        "effective-sop-reconstruction-L5-034",
+        "fund-product-table-normalize-L3-017",
+        "furniture-refinish-L3-016",
+        "handbook-notice-insert-L3L4-030",
+        "html-report-quadrant-ppt",
+        "wechat-tech-topic-package-hardened"
+      ],
+      "val": [
+        "board-material-update-timeline-excel",
+        "monitoring-weekly-draft-followup",
+        "research-factor-table-extract-L3-016"
+      ],
+      "test": [
+        "analyst-forecast-extract-L3-018",
+        "cross-week-dashboard-migration",
+        "inspection-notice-provenance-L4-032",
+        "news-event-multifile-extract-L4-013",
+        "prd-system-design-task-breakdown",
+        "xiaohongshu-psychology-note-pack",
+        "xmind-screenshot-template-ppt"
+      ]
+    }
+  },
+  "stream": [
+    "calendar-dida-sync-state",
+    "cloudagent-sdk-doc-validation-report",
+    "daily-creation-checkpoint-recovery",
+    "device-incident-attribution-L5-037",
+    "drug-inventory-split-L2-006",
+    "health-quote-L2-003",
+    "kline-signal-segments-L4-012",
+    "market-daily-brief-a-share-recap",
+    "portfolio-valuation-limits-L4-009",
+    "stock-fund-return-compare-L3-010",
+    "subscription-credit-reconcile-L4-024",
+    "trade-pnl-positions-L4-007",
+    "warranty-recovery-allocation-L5-033",
+    "effective-control-state-L5-036",
+    "effective-sop-reconstruction-L5-034",
+    "fund-product-table-normalize-L3-017",
+    "furniture-refinish-L3-016",
+    "handbook-notice-insert-L3L4-030",
+    "html-report-quadrant-ppt",
+    "wechat-tech-topic-package-hardened"
+  ],
+  "val": [
+    "deepep-api-source-anchor-explain",
+    "recruiting-search-skill-mock-mcp-hardened",
+    "execution-closeout-reconcile-L4-003-successor",
+    "json-screener-summary-L4-004",
+    "rank-ic-topn-L4-001",
+    "rule-based-stock-exclusion-L4-011",
+    "static-strategy-signal-report-L3-015",
+    "board-material-update-timeline-excel",
+    "monitoring-weekly-draft-followup",
+    "research-factor-table-extract-L3-016"
+  ],
+  "test": [
+    "api-usage-explain-cli-l3-001",
+    "delivery-package-readonly-diff",
+    "priority-sync-notification-pipeline",
+    "release-phase-gate-progression",
+    "channel-period-compare-L4-017",
+    "contract-extract-L3-014",
+    "crypto-backtest-chain-L4-002",
+    "indicator-window-rules-L4-005",
+    "invoice-email-archive-manifest",
+    "procurement-reconcile-L3-015",
+    "safety-inspection-extract-L4-019",
+    "service-channel-ticket-daily",
+    "ticket-weekly-L3-010",
+    "analyst-forecast-extract-L3-018",
+    "cross-week-dashboard-migration",
+    "inspection-notice-provenance-L4-032",
+    "news-event-multifile-extract-L4-013",
+    "prd-system-design-task-breakdown",
+    "xiaohongshu-psychology-note-pack",
+    "xmind-screenshot-template-ppt"
+  ]
+}

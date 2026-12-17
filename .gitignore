@@ -1,0 +1,25 @@
+.DS_Store
+/runs/
+.venv/
+.tools/
+.python/
+.cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.coverage
+.artifacts/
+.env
+*.env
+
+# Claude Code: skills are shared (tracked); everything else here is local runtime state
+.claude/*
+!.claude/skills/
+
+# Sphinx build output (make docs)
+docs/source_en/_build/
