@@ -1,6 +1,19 @@
 <p align="center">
+  <br><br>
   <img src="assets/Recurva-capital-color.png" alt="Recurva" width="420">
+  <br><br>
 </p>
+
+<p align="center">
+  <!-- Add the arXiv URL to the first anchor and the Read the Docs URL to the second. -->
+  <a><img src="https://img.shields.io/badge/arXiv-Technical%20Report-B31B1B" alt="Technical Report"></a>
+  &nbsp;
+  <a><img src="https://img.shields.io/badge/docs-Read%20the%20Docs-8A2BE2" alt="Documentation"></a>
+</p>
+
+<!-- ## News -->
+
+<!-- - **2026-12-15** — Release Recurva v0.0.1 -->
 
 ## Why Recurva?
 
@@ -101,3 +114,9 @@ Read skills/SOP.md and walk me through it.
 ## Acknowledgement
 
 We thank the [Harness²](https://github.com/google-research/harness2) authors for sharing their implementation.
+
+## Citation
+
+```
+
+```
