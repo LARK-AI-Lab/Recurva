@@ -63,8 +63,12 @@ new run. A missing usage report does not imply that a request was free.
 
 **Partial** averages the fraction of criteria passed per task. **All-Pass**
 counts the fraction of tasks passing every criterion. Both weight tasks
-equally and report paired differences with bootstrap intervals. Confirmed
-task failures score zero; missing grades remain pending.
+equally. The primary intervals resample paired task differences. Because tasks
+within a practice area can share lessons, the report also gives a sensitivity
+interval in `overall.area_cluster_ci95`. It resamples entire areas with replacement
+and pools all paired tasks in each draw, preserving equal weight per task.
+Confirmed task failures score zero. Missing grades remain pending and suppress
+both overall intervals.
 
 ## Single-arm runs
 

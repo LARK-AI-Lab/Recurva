@@ -6,20 +6,25 @@ renderings of that one append-only log — nothing else is authoritative.
 ## The report
 
 ```bash
-.venv/bin/python -m recurva.report runs/tune
+python -m recipes.accumulation.recipe --out runs/stream
+python -m recurva.report runs/stream
 ```
 
+Example output from the repository recipe (timings vary).
+
 ```text
-outer-1 <root> completed steps=3 0.0s X(best=-2 n=3) Y*(-) retained=[] evaluations=27 child_runs=3
-  inner-2 [step=1] <trusted-evaluation> completed steps=4 0.0s X(best=-13 n=4) Y*(best=-14 n=4) retained=['inner-2/s4/c0']
-  inner-3 [step=2] <trusted-evaluation> completed steps=4 0.0s X(best=-9 n=4) Y*(best=-10 n=4) retained=['inner-3/s4/c0']
+stream-1 <root> completed steps=3 0.0s X(-) Y*(-) retained=[] evaluations=21 child_runs=3
+  task-2 [t1] <trusted-evaluation> stopped steps=3 0.0s X(-) Y*(best=1 n=3) retained=[] evaluations=6
+  task-3 [t2] <trusted-evaluation> stopped steps=3 0.0s X(-) Y*(best=0.8 n=3) retained=[] evaluations=6
+  task-4 [t3] <trusted-evaluation> stopped steps=3 0.0s X(-) Y*(best=1 n=3) retained=[] evaluations=6
 (* = sealed Y, developer view)
 usage by source:
-  child:inner: child_runs=3
-  eval:x:calib: evaluations=12
-  eval:y:heldout*: evaluations=12
-  step: steps=15
-framework overhead: 0.005s store + 0.0s ledger of 0.008s wall
+  child:task: child_runs=3
+  eval:x:episode: evaluations=3
+  eval:x:evidence: evaluations=9
+  eval:y:grade*: evaluations=9
+  step: steps=12
+framework overhead: 0.007s store + 0.0s ledger of 0.01s wall (74.1932%)
 ```
 
 What to read:
@@ -27,17 +32,21 @@ What to read:
 | Part | Tells you |
 |---|---|
 | the tree | run shape, labels, kinds — a child count twice what you expected is a scheduling bug |
-| `X(...)` / `Y*(...)` | best objective and number of evaluations; `n=0` means the suite never ran |
-| `retained=[]` | with `retain_best`, nothing beat the baseline — check that is what you meant |
+| `X(...)` / `Y*(...)` | best objective and count of candidates with numeric objectives. A dash means no numeric objectives, even if suites ran |
+| `retained=[]` | check policy, status, Y configuration and missing scores. The runtime supplies no baseline |
 | `usage by source` | `eval:x:<suite>`, `eval:y:<suite>` (sealed, `*`), `child:<layer>`, `step`. **A charge under the wrong source is a sealing bug, not a reporting bug** |
 | `framework overhead` | high at toy scale is meaningless; high at real scale means the store or ledger is a bottleneck |
 
-Other output formats:
+For coverage, match `eval.started`, `eval.finished` and `eval.failed` by
+candidate, role and suite. A missing Y score does not mark X feedback failed.
+CSV gives metric points and JSON gives run summaries. For paired comparisons,
+save task and repeat identifiers in `EvaluationRecord.cases` and read them
+from `eval.finished` events.
 
 ```bash
-... -m recurva.report runs/tune --csv metrics.csv --html report.html
-... -m recurva.report runs/tune --json
-... -m recurva.report runs/tune --price input_tokens=0.3,output_tokens=1.2
+python -m recurva.report runs/stream --csv metrics.csv --html report.html
+python -m recurva.report runs/stream --json
+python -m recurva.report runs/stream --price input_tokens=0.3,output_tokens=1.2
 ```
 
 `--price` is USD per million tokens. The report is a **developer** view: sealed
@@ -46,13 +55,19 @@ records are included and marked.
 ## Curves in TensorBoard
 
 ```bash
-.venv/bin/python -m recurva.tensorboard runs/tune
-.venv/bin/python -m recurva.tensorboard runs/tune --follow
-.venv/bin/tensorboard --logdir runs/tune/tensorboard
+python -m recurva.tensorboard runs/stream
+python -m recurva.tensorboard runs/stream --follow
+tensorboard --logdir runs/stream/tensorboard
 ```
 
-`--follow` appends as the log grows, so curves update during a run. Needs the
-`tensorboard` extra.
+Install the `tensorboard` extra. Choose one export command. With `--follow`
+the exporter waits for the log, updates during a run and follows interruptions
+through resume. Without it the experiment must already have an event log.
+
+The default destination is `<experiment>/tensorboard`. For `--logdir`, use
+a new or empty directory or an unmodified export of the same experiment.
+The exporter refuses the source directory, its ancestors, links, unmarked
+older exports and unrelated files. Choose a fresh path if a check fails.
 
 Tags are grouped by layer, `layer_0` innermost, so curves from the same depth
 stack on one chart:
@@ -63,12 +78,16 @@ layer_L/metrics_x/<suite>/<metric>/main          the main candidate
 layer_L/metrics_y/...                            sealed, developer view
 layer_L/objective_x/..., objective_y/...
 layer_L/basics/step_seconds|candidates|input_tokens|output_tokens|cost_usd|model_calls|child_runs|evaluations
-layer_L/usage_cumulative/<dim>
+layer_L/usage_cumulative/<dim>                   local charges
+layer_L/usage_subtree_cumulative/<dim>           including descendants
 layer_L/custom/<name>, layer_L/custom_sealed/<name>
 ```
 
-All of `basics/*` is recorded for you. Watch `usage_cumulative/*` against your
-budget during a long run.
+Use the root's `usage_subtree_cumulative/*` for the whole experiment.
+Both cumulative series use event sequence as the horizontal axis for
+`input_tokens`, `output_tokens`, `model_calls`, `cost_usd`, `evaluations`
+and `child_runs`. Other curves use Method steps. For custom budget
+dimensions sum the raw `usage` events once across the relevant runs.
 
 ### Your own metrics
 
@@ -78,7 +97,7 @@ ctx.metric("harness/inv1/chars", n)
 ```
 
 The step defaults sensibly: the current step in a Method, the evaluated
-candidate\'s step in an Evaluator. Metrics written in a Y evaluator are marked
+candidate's step in an Evaluator. Metrics written in a Y evaluator are marked
 sealed and exported under `custom_sealed/`.
 
 ```{tip}
@@ -88,12 +107,12 @@ Unstable names show up as a fan of single-point curves.
 
 ## Reading the log directly
 
-```bash
-python3 -c "
-import json
-for e in map(json.loads, open('runs/tune/events.jsonl')):
-    print(e['seq'], e['type'], e.get('run',''), e.get('candidate',''))
-" | head -40
+```python
+from itertools import islice
+from recurva import Store
+
+for e in islice(Store("runs/stream").events(), 40):
+    print(e["seq"], e["type"], e.get("run", ""), e.get("candidate", ""))
 ```
 
 Useful types: `run.started`, `step.started`, `step.committed`,

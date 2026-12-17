@@ -62,8 +62,4 @@ and the result means nothing.
    development/workflow.md
    development/contributing.md
 
-Indices
-=======
-
-* :ref:`genindex`
 * :ref:`search`

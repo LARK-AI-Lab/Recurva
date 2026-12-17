@@ -72,7 +72,8 @@ class Store:
         self.objects.mkdir(parents=True, exist_ok=True)
         self.events_path = self.root / "events.jsonl"
         self._lock = threading.Lock()
-        self._seq = self._last_seq()
+        self._tail: tuple[int, int] | None = None
+        self._seq: int | None = None
         self.busy_s = 0.0  # time spent inside store operations (framework overhead)
         self._busy_lock = threading.Lock()
 
@@ -151,18 +152,53 @@ class Store:
 
     # -- events ------------------------------------------------------------
 
-    def _last_seq(self) -> int:
-        if not self.events_path.exists():
-            return 0
+    def replay(self) -> Iterator[dict[str, Any]]:
+        """Refresh the append position while rebuilding a journal before a run."""
+        with self._lock:
+            yield from self._scan_for_append()
+
+    def _scan_for_append(self) -> Iterator[dict[str, Any]]:
+        self._seq = None
+        self._tail = None
         last = 0
+        for event in self._read_events(scan_tail=True):
+            last = int(event["seq"])
+            yield event
+        self._seq = last
+
+    def _read_events(self, *, scan_tail: bool = False) -> Iterator[dict[str, Any]]:
+        if not self.events_path.exists():
+            return
         with self.events_path.open("rb") as fh:
             for line in fh:
-                if line.strip():
-                    try:
-                        last = int(json.loads(line)["seq"])
-                    except (ValueError, KeyError, json.JSONDecodeError):
-                        continue
-        return last
+                if not line.strip():
+                    continue
+                complete = line.endswith(b"\n")
+                try:
+                    event = json.loads(line)
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    if complete:
+                        raise
+                    # Only a torn final write can be discarded. Readers never repair.
+                    if scan_tail:
+                        self._tail = fh.tell(), fh.tell() - len(line)
+                    break
+                if scan_tail and not complete:
+                    self._tail = fh.tell(), fh.tell()
+                yield event
+
+    def _repair_tail(self) -> None:
+        if self._tail is None:
+            return
+        size, valid = self._tail
+        with self.events_path.open("r+b") as fh:
+            if fh.seek(0, os.SEEK_END) != size:
+                raise RuntimeError("event log changed while recovering its tail")
+            if valid < size:
+                fh.truncate(valid)
+            else:
+                fh.write(b"\n")
+        self._tail = None
 
     def emit(self, type_: str, **fields: Any) -> dict[str, Any]:
         started = time.perf_counter()
@@ -173,6 +209,12 @@ class Store:
 
     def _emit(self, type_: str, fields: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
+            if self._seq is None:
+                # Standalone Store users may append without replaying a journal.
+                for _ in self._scan_for_append():
+                    pass
+                assert self._seq is not None
+            self._repair_tail()
             self._seq += 1
             event = {"seq": self._seq, "t": round(time.time(), 3), "type": type_, **fields}
             line = json.dumps(event, ensure_ascii=False, default=_json_default)
@@ -181,12 +223,7 @@ class Store:
         return event
 
     def events(self) -> Iterator[dict[str, Any]]:
-        if not self.events_path.exists():
-            return
-        with self.events_path.open(encoding="utf-8") as fh:
-            for line in fh:
-                if line.strip():
-                    yield json.loads(line)
+        yield from self._read_events()
 
 
 def _check_rel(rel: str) -> None:

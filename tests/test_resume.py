@@ -1,4 +1,4 @@
-"""Interrupt, crash and resume for recurva (refactor item #1)."""
+"""Interrupt, crash and resume for recurva."""
 
 from __future__ import annotations
 
@@ -102,9 +102,7 @@ async def test_interrupt_then_resume_single_layer(tmp_path: Path):
         assert CALLS[key] == done_before[key] == 1
     assert CALLS["x:single-1/s3/c0"] == 2
     # Method state was restored, so values continue 1..5 exactly as the reference
-    assert resumed.objective_y == {
-        k.replace("single-1", "single-1"): v for k, v in reference.objective_y.items()
-    }
+    assert resumed.objective_y == reference.objective_y
     assert resumed.retained == reference.retained
 
 
@@ -183,6 +181,11 @@ async def test_interrupt_inside_child_then_resume(tmp_path: Path):
     assert resumed.status == "completed"
     assert resumed.objective_x == reference.objective_x
     events = list(exp2.store.events())
+    charges = Counter()
+    for event in events:
+        if event["type"] == "usage":
+            charges.update(event["amounts"])
+    assert resumed.cost == dict(charges)
     reused = [e["child"] for e in events if e["type"] == "child.reused"]
     resumed_runs = [e["run"] for e in events if e["type"] == "run.resumed"]
     # outer candidate 1 was fully evaluated: its children are not touched at all;
@@ -216,3 +219,92 @@ async def test_resume_after_crash_without_terminal_events(tmp_path: Path):
     resumed = await Experiment(exp_dir).run(single(), resume=True)
     assert resumed.status == "completed" and resumed.steps == 5
     assert resumed.objective_y == reference.objective_y
+
+
+async def test_same_experiment_requires_resume(tmp_path):
+    exp = Experiment(tmp_path)
+    result = await exp.run(single(1))
+    with pytest.raises(ValueError, match="resume=True"):
+        await exp.run(single(1))
+    assert await exp.run(single(1), resume=True) == result
+
+
+async def test_last_committed_outputs_survive_interrupt(tmp_path):
+    from dataclasses import replace
+
+    class WithOutput(Counting):
+        async def step(self, ctx):
+            ctx.outputs["snapshot"] = ctx.put_json(ctx.step)
+            return await super().step(ctx)
+
+    definition = replace(single(1), method=WithOutput)
+    exp = Experiment(tmp_path)
+    arm(exp, "single-1/s1/c0")
+    assert (await exp.run(definition)).status == "cancelled"
+    resumed = await Experiment(tmp_path).run(definition, resume=True)
+    assert exp.store.read_json(resumed.outputs["snapshot"]) == 1
+
+
+async def test_crash_mid_commit_then_resume_twice(tmp_path):
+    import json
+
+    await Experiment(tmp_path).run(single(2))
+    path = tmp_path / "events.jsonl"
+    lines = path.read_bytes().splitlines(keepends=True)
+    cut = next(i for i, line in enumerate(lines) if json.loads(line)["type"] == "commit")
+    path.write_bytes(b"".join(lines[: cut + 1]))
+    for _ in range(2):
+        result = await Experiment(tmp_path).run(single(2), resume=True)
+        assert [c.step for c in result.candidates] == [1, 2]
+
+
+@pytest.mark.parametrize("tail", [b'{"seq":', b'{"text":"\xe4', b'{"seq":2,"type":"ok"}'])
+def test_repair_partial_tail_only_on_append(tmp_path, tail):
+    from recurva import Store
+
+    path = tmp_path / "events.jsonl"
+    original = b'{"seq":1,"type":"ok"}\n' + tail
+    path.write_bytes(original)
+    store = Store(tmp_path)
+    count = 2 if tail.endswith(b"}") else 1
+    assert len(list(store.events())) == count
+    assert path.read_bytes() == original
+    store.emit("next")
+    assert [e["seq"] for e in Store(tmp_path).events()] == list(range(1, count + 2))
+
+
+def test_corrupt_interior_event_is_fatal(tmp_path):
+    import json
+
+    from recurva import Store
+
+    (tmp_path / "events.jsonl").write_bytes(b'bad\n{"seq":2,"type":"ok"}\n')
+    with pytest.raises(json.JSONDecodeError):
+        list(Store(tmp_path).events())
+
+
+async def test_preopened_experiment_refreshes_log_and_sequence(tmp_path):
+    before = Experiment(tmp_path)
+    await Experiment(tmp_path).run(single(1))
+    with pytest.raises(ValueError, match="resume=True"):
+        await before.run(single(1))
+    await before.run(single(1), resume=True)
+    seq = [event["seq"] for event in before.store.events()]
+    assert seq == list(range(1, len(seq) + 1))
+
+
+async def test_resumed_budget_includes_completed_descendants(tmp_path):
+    from dataclasses import replace
+
+    from recurva import Budget, Limit
+
+    exp = Experiment(tmp_path)
+    arm(exp, "inner-5/s2/c0", tag="ix")
+    definition = replace(nested(), budget=Budget({"evaluations": Limit(30)}))
+    assert (await exp.run(definition)).status == "cancelled"
+    resumed = await exp.run(definition, resume=True)
+    assert resumed.status == "budget_exhausted"
+    count = sum(
+        e["amounts"].get("evaluations", 0) for e in exp.store.events() if e["type"] == "usage"
+    )
+    assert resumed.cost["evaluations"] == count > 30

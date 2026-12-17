@@ -32,23 +32,21 @@ flowchart LR
 ## Declaring the edge
 
 ```python
-from recurva import Budget, InnerLayer, LayerDefinition, Limit, NestingPolicy
+from recipes.meta_optimization.recipe import inner_layer
+from recurva import Budget, InnerLayer, Limit, NestingPolicy
 
-outer = LayerDefinition(
-    name="meta",
-    targets={"step_size": 1.0},
-    method=MetaMethod,
-    inner={"task": InnerLayer(
-        definition=task_layer,
-        policy=NestingPolicy(
-            observe=frozenset({"status", "retained", "cost"}),
-            mutate=frozenset({"params"}),
-            budget=Budget({"cost_usd": Limit(5.0, "hard")}),
-        ),
-    )},
-    ...
+edge = InnerLayer(
+    definition=inner_layer(),
+    policy=NestingPolicy(
+        observe=frozenset({"status", "retained", "y"}),
+        mutate=frozenset({"params"}),
+        budget=Budget({"evaluations": Limit(40)}),
+    ),
 )
 ```
+
+This example uses the repository's meta-optimization recipe. Its child
+retains one candidate by Y. The edge explicitly grants access to that score.
 
 | `NestingPolicy` field | Controls |
 |---|---|
@@ -56,9 +54,8 @@ outer = LayerDefinition(
 | `observe` | what comes back: `status`, `retained`, `x`, `y`, `steps`, `cost`, `outputs` |
 | `budget` | extra limits applied to each child on this edge |
 
-Narrow both. The edge is the only channel between layers, which makes it the
-only place you have to inspect to know what a parent can learn — and an
-over-wide `observe` is invisible at runtime.
+Narrow both sets. Grants apply to every caller on this edge, including the
+parent Method. Audit what flows back into the child's inputs.
 
 ```{important}
 **`observe` excludes `"y"` by default.** The P2 variant of the
@@ -71,13 +68,37 @@ can use the child's validation scores to filter lessons.
 From a trusted Evaluator (the usual case):
 
 ```python
+from recurva import Candidate, Commit, EvaluationRecord, LayerDefinition, primary_metric
+
+
+class MetaMethod:
+    async def step(self, ctx):
+        return Commit([Candidate(ctx.targets.all_base())])
+
+
 class Episode:
     async def evaluate(self, cand, ctx):
         step_size = ctx.read_json(cand.targets["step_size"])
-        child = await ctx.children.run("task", params={"step_size": step_size},
-                                       label=f"step={cand.step}")
-        return EvaluationRecord(metrics={"inner": child["objective_y"]})
+        child = await ctx.children.run(
+            "task", params={"task": "a", "initial_step": step_size}, label="a"
+        )
+        if child["status"] not in {"completed", "stopped"} or not child["retained"]:
+            raise RuntimeError("child produced no retained candidate")
+        score = child["objective_y"].get(child["retained"][0])
+        if score is None:
+            raise RuntimeError("missing child objective")
+        return EvaluationRecord(metrics={"inner": float(score)})
+
+
+outer = LayerDefinition(
+    name="meta", targets={"step_size": 10.0}, method=MetaMethod,
+    inner={"task": edge}, x={"episode": Episode()}, objective_x=primary_metric("inner"),
+)
 ```
+
+`objective_y` maps candidate IDs to scores. This evaluator returns the
+retained candidate's scalar as **outer X**. A missing score produces an
+`eval.failed` event.
 
 A Method may also call one, from `ctx.children`. The two are recorded with
 different kinds — `trusted-evaluation` and `method-step` — so the log always
@@ -86,7 +107,7 @@ says which.
 Run several concurrently with `await ctx.children.gather(*calls)`.
 
 You get back a **`ChildView`**: `run_id`, `layer`, and `fields` holding exactly
-what `observe` granted. You never get the child\'s `LayerRun`.
+what `observe` granted. You never get the child's `LayerRun`.
 
 ## What happens on a call
 
@@ -94,7 +115,7 @@ what `observe` granted. You never get the child\'s `LayerRun`.
    otherwise `PermissionError`.
 2. Compute a **deterministic key** from parent, kind, origin, label and layer.
 3. If a child with that key already finished — only possible on resume — reuse
-   it, emit `child.reused`, and restore its usage into the parent\'s ledger.
+   it and emit `child.reused`. The restored ledger already includes its usage.
 4. Otherwise charge one `child_runs` and create the child, with its own ledger
    and merged limits.
 5. Project the result through `observe` and return it.
@@ -103,10 +124,9 @@ When the parent finishes or is cancelled, unfinished children are cancelled.
 
 ## Verifying across the edge
 
-A parent consuming a child\'s Y does **not** acquire a Y of its own. To claim
-that the parent improved — that it found a better *improvement process* — it
-needs its own Y, sealed from its own Method, which usually means running the
-whole child process on held-out tasks. That is
+Consuming a child's Y gives the parent evidence about the child. To compare
+improvement strategies, add a separate outer Y measured on validation tasks.
+Then test the selected strategy and baseline on fresh tasks. See
 [meta-optimization](../recipes/meta-optimization.md).
 
 ## Limits of the isolation

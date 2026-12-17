@@ -5,13 +5,12 @@ dependency (`rfc8785`, for canonical JSON); everything else is optional.
 
 ## From a clone
 
-The bootstrap script keeps every downloaded interpreter, package and cache
-*inside the repository* — under `.tools/`, `.python/`, `.cache/` and `.venv/` —
-so it cannot disturb a system Python or a conda environment:
+Start from a checkout of the revision you want to run. Verify that it
+contains `scripts/bootstrap.sh` and `pyproject.toml` before continuing.
+The bootstrap and Make commands assume a POSIX shell, Bash and Make.
+Run from the checkout root.
 
 ```bash
-git clone https://github.com/LARK-AI-Lab/Recurva.git
-cd Recurva
 bash scripts/bootstrap.sh
 ```
 
@@ -24,11 +23,16 @@ make check     # ruff format + lint, mypy, pytest
 
 Some Harvey integration tests require external checkouts and skip when those are unavailable.
 
-If you already have Python 3.12+ and `uv`, skip the bootstrap:
+If you already have Python 3.12+ and `uv`, you can use this command
+instead, including on Windows.
 
 ```bash
 uv sync --locked --extra tensorboard
 ```
+
+For the remaining `python` commands, activate the environment with
+`source .venv/bin/activate` in Bash or `.\.venv\Scripts\Activate.ps1` in
+PowerShell. On Windows use `python -m pytest -q` for the test suite.
 
 ## Optional extras
 
@@ -49,8 +53,8 @@ environment. The bootstrap and `uv sync` install the local project in editable
 mode. Run repository examples and recipes from the checkout root.
 
 ```bash
-.venv/bin/python -m recipes.single_layer_search.recipe --out /tmp/r1
-.venv/bin/python -m recurva.report --help
+python -m recipes.single_layer_search.recipe --out runs/r1
+python -m recurva.report --help
 ```
 
 ## What you need for the examples
@@ -59,7 +63,7 @@ The [recipes](../recipes/index.md) are deliberately self-contained: deterministi
 toy tasks, no model calls, no containers, a few seconds each. Start there.
 
 The [examples](../examples/harness2.md) are real experiments and need more —
-docker, benchmark data, and an OpenAI-compatible endpoint configured through a
+a container runtime, benchmark data, and an OpenAI-compatible endpoint configured through a
 `.env` file. Each example's README lists its own requirements.
 
 ```{note}

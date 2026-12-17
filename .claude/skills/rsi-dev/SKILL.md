@@ -1,6 +1,6 @@
 ---
 name: rsi-dev
-description: Build a recursive self-improvement algorithm on Recurva. Use when the user wants to design, implement, run, scale or analyze an RSI experiment in this repo — writing a LayerDefinition, a Method or an Evaluator, choosing X and Y, setting splits and repeats, debugging a run tree or resume, or turning an event log into a defensible result.
+description: Use when designing, implementing, running or analyzing a Recurva experiment in this checkout.
 ---
 
 # Recurva development
@@ -38,12 +38,13 @@ numbers by hand.
 
 ## Reference material
 
-- [`recipes/README.md`](../../../recipes/README.md) — the X/Y methodology and
-  four algorithm patterns. Node 1 depends on it.
-- [`README.md`](../../../README.md) — architecture and runtime services.
+- [Recipe selection](../../../docs/source_en/recipes/index.md) and
+  [the Chinese guide](../../../recipes/README.md)
+- [Quick start](../../../README.md) and [API reference](../../../docs/source_en/guides/api-reference.md)
 - [`examples/harness2/`](../../../examples/harness2/) — a real two-layer
   experiment with a live LLM.
 - [Observability](../../../docs/source_en/guides/observability.md) — inspect a
   run and export its metrics.
 
-Run `make check` (ruff, ruff format, mypy, pytest) before calling any code done.
+Run `make check` for changes to this repository. For a separate project,
+run its own lint, type and test commands against its source tree.

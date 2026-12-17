@@ -1,14 +1,14 @@
 # Budgets and limits
 
-**Budgets are the only hard limits in the runtime.** There are no framework
-timeouts. Nothing stops a run except a limit you declared or a signal you sent.
+A hard budget stops work when a charge exceeds the declared limit. Work
+already in flight may still incur costs. Configure provider timeouts separately.
 
 ```python
 from recurva import Budget, Limit
 
 budget = Budget({
     "cost_usd":     Limit(200.0, "hard"),      # cancel that subtree
-    "model_calls":  Limit(50_000, "soft"),     # warn and carry on
+    "model_calls":  Limit(50_000, "hard"),     # independent call limit
     "wall_seconds": Limit(72 * 3600, "observe"),  # record only
 })
 ```
@@ -17,14 +17,23 @@ budget = Budget({
 
 | Dimension | Charged when |
 |---|---|
-| `input_tokens`, `output_tokens`, `model_calls` | every model call, as it happens |
+| `input_tokens`, `output_tokens`, `model_calls` | on receiving provider usage |
 | `cost_usd` | model calls, when the provider has a price |
-| `wall_seconds` | measured, not accumulated |
-| `evaluations` | each X or Y evaluation |
+| `wall_seconds` | elapsed for that run since start or resume |
+| `evaluations` | each successful X or Y suite return |
 | `child_runs` | each inner-layer call |
 | `steps` | each step |
 
-You may also charge your own:
+A hard `wall_seconds` limit schedules an event-loop timer for each run,
+including time spent awaiting work with no new charges. Blocking synchronous
+code delays cancellation until it yields control. Resume restarts the clock.
+Use external cleanup hooks to stop work outside the event loop.
+
+Set `price` for every paid [provider](models.md) and verify `cost_usd` on
+a pilot. The report's `--price` option only estimates historical spend.
+
+Use separate dimensions for your own resources. The runtime counts steps,
+evaluations and child runs automatically.
 
 ```python
 ctx.usage({"docker_minutes": 3.5}, source="rollout")
@@ -38,18 +47,24 @@ ctx.usage({"docker_minutes": 3.5}, source="rollout")
 | `soft` | emits a warning, keeps going |
 | `observe` | records only |
 
-That subtree scoping is the useful part: a per-edge budget contains one runaway
-child without killing an experiment that has been running for two days.
+A charge can exceed both a child and an ancestor limit. Cancellation then
+covers the highest over-budget subtree.
 
 ## Where a budget can go
 
+Use the parent budget to bound total descendant starts. An edge budget
+applies separately to each child, so `child_runs` there would count calls
+started by that child and its descendants.
+
 ```python
-LayerDefinition(..., budget=Budget({...}))                       # this layer
-NestingPolicy(..., budget=Budget({"child_runs": Limit(1, "hard")}))  # per child on this edge
+from recurva import Budget, Limit, NestingPolicy
+
+parent_budget = Budget({"child_runs": Limit(100)})
+edge = NestingPolicy(budget=Budget({"evaluations": Limit(40)}))
 ```
 
-A child\'s effective limits are its own merged with the edge\'s, by dimension,
-with the edge applied last. Usage accumulates **up** the tree: the root\'s cost
+A child's effective limits are its own merged with the edge's, by dimension,
+with the edge applied last. Usage accumulates **up** the tree: the root's cost
 includes every descendant.
 
 Read what is left from inside a Method:
@@ -58,17 +73,19 @@ Read what is left from inside a Method:
 remaining = ctx.remaining_budget()     # {"cost_usd": 148.2, ...}
 ```
 
+Balances include sealed charges and reflect the tightest applicable ancestor
+limit. For score-blind search, avoid using balances as evidence when the
+cost of grading varies with the score.
+
 ## Concurrency
 
 ```python
 Controls(eval_concurrency=16)
 ```
 
-This bounds concurrent evaluations within one layer. With `await_x=True` the
-real parallelism is across candidates and sibling children, not across steps.
-
-Set concurrency according to the slowest downstream resource, such as the
-model endpoint or the container pool.
+The limit counts (candidate, role) groups per run. Suites within a group
+can run concurrently. X and Y share slots, so Y may delay later X feedback.
+Limit shared containers or providers separately across the whole tree.
 
 ## Practical advice
 

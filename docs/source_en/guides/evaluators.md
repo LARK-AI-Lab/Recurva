@@ -47,11 +47,11 @@ A Y record is sealed whole.
 
 ## What an Evaluator may use
 
-`EvalContext` is trusted — more trusted than a Method\'s context. It has the
+`EvalContext` is trusted — more trusted than a Method's context. It has the
 shared storage and model helpers, plus:
 
 - `ctx.candidate` — the candidate under evaluation
-- `ctx.role` — `"x"` or `"y"`; never exposed to a Method
+- `ctx.role` — `"x"` or `"y"` for suites, `"exec"` with `suite="execute"` for the Executor
 - `ctx.suite` — the suite name you were registered under
 - `await ctx.execution()` — the shared Executor result
 - `ctx.children` — run an inner layer (`trusted-evaluation`); see
@@ -69,46 +69,58 @@ When one expensive execution should feed both X and Y — an agent rollout that
 yields both a trajectory and a gradable artifact — declare an Executor:
 
 ```python
-layer = LayerDefinition(..., execute=Rollout(), x={"trace": Trace()}, y={"grade": Grade()})
+from recurva import Candidate, Commit, EvaluationRecord, LayerDefinition, TreeValue, primary_metric
+
+
+class Submit:
+    async def step(self, ctx):
+        return Commit([Candidate(ctx.targets.all_base())])
 
 
 class Rollout:
     async def execute(self, cand, ctx):
-        return await run_agent(ctx.read_tree_text(cand.targets["harness"]))
+        files = ctx.read_tree_text(cand.targets["harness"])
+        return {"turns": 1, "trace": ["read answer"], "deliverable": files["answer.txt"]}
 
 
-class Trace:                       # X: discloses the trajectory, no score
+class Trace:
     async def evaluate(self, cand, ctx):
         r = await ctx.execution()
-        return EvaluationRecord(metrics={"turns": r.turns}, diagnostics={"trace": r.trace})
+        return EvaluationRecord(metrics={"turns": r["turns"]}, diagnostics={"trace": r["trace"]})
 
 
-class Grade:                       # Y: discloses the score, sealed
+class Grade:
     async def evaluate(self, cand, ctx):
         r = await ctx.execution()
-        return EvaluationRecord(metrics={"reward": score(r.deliverable)})
+        return EvaluationRecord(metrics={"reward": float(r["deliverable"] == "42")})
+
+
+layer = LayerDefinition(
+    name="answer", targets={"harness": TreeValue({"answer.txt": "42"})},
+    method=Submit, execute=Rollout(), x={"trace": Trace()}, y={"grade": Grade()},
+    objective_y=primary_metric("reward"),
+)
 ```
 
-Each candidate executes **once**. The result is stored sealed; each suite
-discloses only its own part. This is the normal shape for agent work, and it is
-what [test-time adaptation](../recipes/test-time-adaptation.md) uses.
+Return a JSON-serializable value, which may include nested `Snapshot` references.
+The first `ctx.execution()` starts the work. Both suites share the result, and
+the runtime stores it sealed for resume. Audit which fields X discloses.
 
 ## Failure
 
-An evaluator that raises is recorded as `eval.failed`. The candidate simply
-lacks that record, and the corresponding X view is marked `failed` — the run
-continues. Test this path deliberately; a Method that assumes every view
-succeeded will fall over the first time an endpoint hiccups.
+An evaluator exception produces `eval.failed` and leaves the record missing.
+An X failure sets `FeedbackView.failed`. A Y failure leaves X unchanged.
+Check coverage by candidate, role and suite even for a completed run.
+With several suites, name one explicitly in `primary_metric`. A missing
+named suite or metric gives `None`.
 
 ## Concurrency
 
-Evaluations are scheduled as soon as a candidate is committed, bounded by
-`Controls(eval_concurrency=N)`. X and Y for a candidate run concurrently, and Y
-never blocks the Method.
-
-If your evaluator drives a synchronous agent loop in a worker thread, use
-`ctx.sync_model()` rather than trying to reach the event loop — every call is
-still charged and budget-checked as it happens.
+`Controls(eval_concurrency=N)` limits active (candidate, role) groups **per run**.
+Suites within a group run concurrently. X and Y compete for the same slots,
+so a slow Y can delay a later X even though the Method never awaits Y directly.
+Use a separate shared limit for containers or model requests across runs.
+For synchronous agent code in a worker thread, use `ctx.sync_model()`.
 
 ## Next
 

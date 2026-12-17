@@ -257,7 +257,7 @@ async def test_report_costs_latency_and_liveness(tmp_path: Path):
     assert "steps=3" in costs  # every dimension is shown
     assert latency_lines(runs)[0].startswith("model calls: n=3")
 
-    # a run interrupted mid-step reads as "running ... idle" until resumed
+    # a run interrupted mid-step reads as cancelled until resumed
     class Slow(MethodBase):
         async def step(self, ctx):
             if ctx.step == 2:

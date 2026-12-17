@@ -8,14 +8,14 @@ All three are plain callables, so replacing one is a one-line change.
 An X record is not handed to the Method as-is. A `FeedbackPolicy` projects it:
 
 ```python
-FeedbackPolicy = Callable[[CommittedCandidate, Mapping[str, EvaluationRecord]], dict]
+FeedbackPolicy = Callable[[CommittedCandidate, Mapping[str, EvaluationRecord]], Mapping[str, Any]]
 ```
 
 Two presets ship:
 
 | Preset | Payload |
 |---|---|
-| `feedback_full` (default) | `metrics`, `cases` and `diagnostics` of **every** X suite |
+| `feedback_full` (default) | `metrics`, `cases`, `diagnostics` and `artifacts` (snapshot references) of **every** X suite |
 | `feedback_metrics` | per-suite metric vectors only |
 
 ```{warning}
@@ -29,12 +29,10 @@ A custom policy is ordinary code:
 
 ```python
 def evidence_only(candidate, x):
-    """Trajectories and deliverables; never the numbers."""
-    return {name: {"diagnostics": r.diagnostics, "cases": list(r.cases)}
-            for name, r in x.items()}
-
-layer = LayerDefinition(..., feedback=evidence_only)
+    return {name: {"trace": r.diagnostics.get("trace")} for name, r in x.items()}
 ```
+
+Pass `feedback=evidence_only` to your layer and audit the trace itself for scores.
 
 The projection is published as a `feedback.released` event, so you can always
 read back exactly what the Method was given.
@@ -48,40 +46,49 @@ primary_metric("reward", suite="heldout")   # from a named one
 ```
 
 `objective_y` is **required** when you declare `y`, because retention compares
-by it. `objective_x` is optional — it exists for curves and for `stop_when`.
+by it. The runtime computes `objective_x` at the end for reports and authorized
+parents. `stop_when` receives the released X views directly.
 
 Returning `None` means "not comparable"; `retain_best` skips such candidates.
 
 ## Retention: what survives
 
 ```python
-RetentionPolicy = Callable[[Sequence[Scored], float | None], list[str]]
+RetentionPolicy = Callable[[Sequence[Scored], float | None], Sequence[str]]
 ```
 
-Retention runs **once, at the end of the run**, over every candidate with its Y
-objective. It writes `RunResult.retained` and `retained_targets`.
+Retention runs once for a layer with Y ending in `completed` or `stopped`.
+It writes candidate IDs to `RunResult.retained` and the first retained
+candidate's targets to `retained_targets`.
 
 | Policy | Behaviour |
 |---|---|
-| `retain_best` (default) | keep the single best Y objective, if it beats the baseline |
+| `retain_best` (default) | keep one candidate with the highest non-missing Y objective |
 | `retain_none` | keep nothing; Y is still computed and sealed |
 
-`retain_none` is the right choice whenever the algorithm\'s own selection must
+`retain_none` is the right choice whenever the algorithm's own selection must
 stand — a score-blind design, or one where a human decides. Y is still measured
 and still visible to you; it just does not override the algorithm.
 
-A custom policy is again ordinary code:
+The runtime passes `baseline=None`. A retained candidate can tie or lose to
+the starting artifact. To require a strict gain, submit the starting artifact
+as a candidate named `center` in step one, as in
+[single-layer search](../recipes/single-layer-search.md). Set
+`retention=strict_gain` to compare on the same Y suite.
 
 ```python
-def keep_top_three(scored, baseline):
-    ranked = sorted((s for s in scored if s.objective is not None),
-                    key=lambda s: s.objective, reverse=True)
-    return [s.candidate.id for s in ranked[:3]]
+from recurva import retain_best
+
+
+def strict_gain(scored, baseline):
+    start = next((s.objective for s in scored
+                  if s.candidate.step == 1 and s.candidate.name == "center"), None)
+    return [] if start is None else retain_best(scored, start)
 ```
 
 ```{note}
 Retention does not feed back into the run — nothing is restarted from the
-retained candidate. It records a conclusion. What happens next is the caller\'s
+retained candidate. It records a conclusion. What happens next is the caller's
 decision, and across a nesting edge the parent sees it only if the policy grants
 `"retained"`.
 ```
@@ -90,8 +97,8 @@ decision, and across a nesting edge the parent sees it only if the policy grants
 
 ```text
 candidate committed
-   ├─ X suites ──→ feedback policy ──→ view ──→ Method (next step)
-   │                 └─ objective_x (optional) ──→ curve, stop_when
+   ├─ X suites ──→ feedback policy ──→ view ──→ Method, stop_when
+   │                 └─ objective_x (optional) ──→ curve
    └─ Y suites ──→ sealed ──→ objective_y ──→ retention ──→ RunResult.retained
                                 └──────────────→ you, the report, the curves
 ```

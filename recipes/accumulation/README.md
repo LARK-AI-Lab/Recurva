@@ -14,6 +14,7 @@ LayerRun "stream" (outer, no Y)
            Read the library as a target protected by a mutation boundary
            Return the adopted candidate and lesson in outputs
     Parent observes status, outputs, and cost
+  Finalize   Save all lessons, including the last one, in outputs["library"]
 ```
 
 | Component | Outer layer | Inner layer |

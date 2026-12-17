@@ -1,6 +1,6 @@
 ---
-name: rsi-design-experiment
-description: Node 5 of the Recurva SOP. Choose splits, a baseline and a repeat count before spending compute, and measure the noise floor first so the result can be interpreted.
+name: 05-design-experiment
+description: Use when choosing data splits, baselines or repeat counts for a Recurva experiment.
 ---
 
 # Design the experiment
@@ -10,7 +10,7 @@ Use a small pilot to choose a repeat count and estimate cost.
 
 ## Splits
 
-Three disjoint sets, decided before the first real run:
+For transfer studies, define disjoint splits before the first real run.
 
 | Split | Used for | Visible to |
 |---|---|---|
@@ -18,17 +18,21 @@ Three disjoint sets, decided before the first real run:
 | **val** | the held-out Y measured during the run | sealed; the developer, retention, or an authorized parent |
 | **test** | the final evaluation of what the run produced | nobody until the run is over |
 
-val and test must be disjoint from each other, not just from stream. val is
-consulted during the run, so it is no longer held out by the end of it.
+Keep test tasks untouched until selection is complete. If you use validation
+for selection, retest the winner and baseline together on the test tasks.
+
+For [test-time adaptation](../../docs/source_en/recipes/test-time-adaptation.md),
+X evidence and the sealed Y grade come from the **same instance**. A separate
+validation split is optional. Compare against the starting artifact on that
+instance and limit the claim to it. To claim transfer, use independent tasks.
 
 When each category has its own library, keep the streams separate in the
 analysis. Record the unit of comparison and how categories will be weighted.
 
 ## Baseline
 
-Evaluate the unmodified starting artifact on **the same test tasks, with the
-same number of repeats**, in the same run. A baseline measured separately, or
-with fewer repeats, is not comparable.
+Pair the unmodified artifact and each candidate on the same tasks with
+matched budgets, repeat counts and grading rules.
 
 For a change to a single rule, compare two configurations that differ only
 in that rule. For example, the [Office variants](../../examples/harness2/README.md)
@@ -45,8 +49,16 @@ noisiest pairs. Compare the uncertainty of the paired difference with the
 smallest effect that would justify changing the algorithm. Increase repeats
 or narrow the question if the pilot shows that the budget is inadequate.
 
-Use `examples/harness2/evaluate.py` with `--repeats N` and `--only` to
-calibrate a subset of harnesses. Use the validation split for the pilot.
+Pilot on validation tasks where available. In the Office example, after
+the [doc-ops stream run](../../examples/harness2/README.md), use
+
+```bash
+python -m examples.harness2.evaluate --runs runs/office --split val --repeats 3 --only effective-control-state-L5-036,base:doc-ops --out runs/office-pilot
+```
+
+`--only` filters baselines too. Verify both harness names, task IDs, expected
+counts and actual grade coverage before computing noise. For a standalone
+project, use its own evaluation command with the same pairing checks.
 
 ## Which Y to trust
 
@@ -72,8 +84,8 @@ experiment is decoration.
   step? At `k=1` selection is trivial.
 - Is the order of stream tasks fixed and recorded? If you shuffle, record the
   seed.
-- Is anything about the test set reachable from the Method? Including
-  indirectly, through a library or a cache written during the stream.
+- For transfer studies, can the Method access any test data through a library
+  or a cache written during the stream?
 
 ## Gate
 

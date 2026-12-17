@@ -3,6 +3,12 @@
 This example compares a fixed harness with score-blind, two-level Harness²
 on the **Harvey Legal Agent Benchmark** across 24 practice areas.
 
+```{important}
+A live run needs external task code, data, a LAB checkout, the arm spec and
+Podman. The repository includes synthetic offline tests. See
+`examples/harvey/README.md` for the required checkouts and paths.
+```
+
 ## Shape
 
 | | |

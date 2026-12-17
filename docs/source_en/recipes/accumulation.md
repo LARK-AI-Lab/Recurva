@@ -7,7 +7,7 @@ as a starting point, and writes one new lesson at the end. The outer layer folds
 that lesson into the library for the next task.
 
 ```bash
-.venv/bin/python -m recipes.accumulation.recipe --out /tmp/acc
+python -m recipes.accumulation.recipe --out runs/acc
 ```
 
 This is the skeleton of the Harness² outer layer — harnessing-level recursion.
@@ -20,7 +20,7 @@ This is the skeleton of the Harness² outer layer — harnessing-level recursion
 | **outer X** | what the inner layer produced: the adopted artifact and its lesson |
 | **outer Y** | **none** |
 | **inner** | a full test-time adaptation run per task |
-| **Claim** | the outer layer\'s result is **unverified** |
+| **Claim** | the outer layer's result is **unverified** |
 
 ## Why unverified, and why that is fine
 

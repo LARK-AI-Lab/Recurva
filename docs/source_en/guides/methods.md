@@ -19,18 +19,18 @@ class Climb(MethodBase):
         self.base = ctx.read_json(ctx.targets.base("x"))
 
     async def step(self, ctx) -> Commit:
-        views = ctx.feedback.views()                # released X, oldest first
+        views = [v for v in ctx.feedback.views() if not v.failed]
         x = views[-1].payload["calib"]["diagnostics"]["x"] + 1 if views else self.base
         return Commit([Candidate({"x": ctx.put_json(x)}, name="up", main=True)])
 ```
 
 ## What a Method may read
 
-That list is the whole contract:
+Use the public context for inputs, including the following operations.
 
 - `ctx.targets.base(name)`, `.all_base()`, `.names()`
 - `ctx.feedback.views()`, `.for_candidate(id)`, `await .wait([ids])`
-- `ctx.params`, `ctx.candidates()`, `ctx.step`, `ctx.remaining_budget()`
+- `ctx.params`, `ctx.outputs`, `ctx.candidates()`, `ctx.step`, `ctx.remaining_budget()`
 - `ctx.children.run(...)` / `.gather(...)` — see [Nested layers](nested-layers.md)
 - storage: `put_json`, `read_json`, `put_tree`, `read_tree`, `read_tree_text`,
   `materialize`
@@ -38,11 +38,13 @@ That list is the whole contract:
 - bookkeeping: `ctx.log`, `ctx.metric`, `ctx.usage`, `ctx.heartbeat`,
   `ctx.checkpoint.save(state)`
 
-There is deliberately no path to a Y record.
+The context withholds this layer's Y records. Budget balances include sealed
+usage. Avoid conditioning proposals on balances that reveal score-dependent
+costs. Check the provenance of every artifact, parameter and child output.
 
 ## Feedback views
 
-A view is one candidate\'s X, after the feedback policy projected it:
+A view is one candidate's X, after the feedback policy projected it:
 
 ```python
 for v in ctx.feedback.views():
@@ -100,7 +102,7 @@ building one. The leaks we have actually seen:
 - an X suite whose `diagnostics` carry the grade, combined with `feedback_full`
 - an evaluator writing a score to a file the Method later reads
 - `Candidate.metadata` populated from a Y record
-- a parent with `observe={"y"}` passing the child\'s score down through `params`
+- a parent with `observe={"y"}` passing the child's score down through `params`
 
 Before you call a Method finished, grep it for every read and say where that
 data came from. This is far cheaper than discovering the leak after the run.

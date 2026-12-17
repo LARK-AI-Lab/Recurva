@@ -41,8 +41,9 @@ combines [test-time adaptation](../recipes/test-time-adaptation.md) with
 
 The two variants share the same implementation and task splits. P1 adds a
 sealed validation suite. P2 also allows the outer evaluator to read the
-child's Y records. It admits a lesson only when both validation scores are
-complete and the adopted harness strictly beats the baseline.
+child's Y metrics. It admits a lesson only when the adopted harness and all
+baselines have complete validation scores and it beats the best baseline.
+Both variants accumulate lessons without an outer Y or strategy search.
 
 ## Running it
 

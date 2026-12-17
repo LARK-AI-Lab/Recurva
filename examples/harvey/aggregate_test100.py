@@ -218,16 +218,27 @@ def _summarize(rows):
     return {"n": len(rows), "n_paired": n_paired, "arms": arms, "metrics": metrics}
 
 
-def _position_contrast(by_area, first, later):
-    """Keep each area's first and later differences together in every draw."""
+def _percentile_ci95(draws):
+    if len(draws) < 2:
+        return None
+    draws.sort()
+    last = len(draws) - 1
+    return [round(draws[int(p * last)], 6) for p in (0.025, 0.975)]
+
+
+def _area_bootstrap(by_area, first, later):
+    """Resample whole areas for overall sensitivity and the position contrast."""
+    overall_ci = {}
     estimates = {}
     for metric, field in METRICS:
         first_delta = first["metrics"][metric]["delta"]
         later_delta = later["metrics"][metric]["delta"]
+        overall_ci[metric] = None
         estimates[metric] = {"delta": None, "ci95": None}
-        if first_delta is None or later_delta is None:
+        if first_delta is None or (later["n"] and later_delta is None):
             continue
-        estimates[metric]["delta"] = later_delta - first_delta
+        if later_delta is not None:
+            estimates[metric]["delta"] = later_delta - first_delta
         if len(by_area) < 2:
             continue
         clusters = []
@@ -235,18 +246,19 @@ def _position_contrast(by_area, first, later):
             diffs = [row["arms"][ARMS[1]][field] - row["arms"][ARMS[0]][field] for row in rows]
             clusters.append((diffs[0], math.fsum(diffs[1:]), len(diffs) - 1))
         rng = random.Random(BOOTSTRAP_SEED)
-        draws = []
+        overall_draws, position_draws = [], []
         for _ in range(BOOTSTRAP_RESAMPLES):
             sampled = rng.choices(clusters, k=len(clusters))
             first_values, later_totals, later_counts = zip(*sampled, strict=True)
             n_later = sum(later_counts)
+            # Pool tasks in the draw. A large area contributes more pairs.
+            total = math.fsum(later_totals)
+            overall_draws.append((math.fsum(first_values) + total) / (len(sampled) + n_later))
             if n_later:
-                draws.append(math.fsum(later_totals) / n_later - fmean(first_values))
-        if len(draws) >= 2:
-            draws.sort()
-            last = len(draws) - 1
-            estimates[metric]["ci95"] = [round(draws[int(p * last)], 6) for p in (0.025, 0.975)]
-    return {"n_areas": len(by_area), "metrics": estimates}
+                position_draws.append(total / n_later - fmean(first_values))
+        overall_ci[metric] = _percentile_ci95(overall_draws)
+        estimates[metric]["ci95"] = _percentile_ci95(position_draws)
+    return overall_ci, {"n_areas": len(by_area), "metrics": estimates}
 
 
 def summarize(order, sealed, results):
@@ -280,6 +292,7 @@ def summarize(order, sealed, results):
     overall = _summarize(rows)
     first = _summarize(by_position[1])
     later = _summarize([row for row in rows if row["position"] > 1])
+    overall["area_cluster_ci95"], contrast = _area_bootstrap(by_area, first, later)
     return {
         "schema": "harvey.test100.aggregate/v1",
         "seed": order["seed"],
@@ -290,7 +303,7 @@ def summarize(order, sealed, results):
         "by_area": {area: _summarize(by_area[area]) for area in sorted(by_area)},
         "by_position": {str(pos): _summarize(by_position[pos]) for pos in sorted(by_position)},
         "first_vs_later": {"first": first, "later": later},
-        "later_minus_first": _position_contrast(by_area, first, later),
+        "later_minus_first": contrast,
         "tasks": rows,
     }
 
@@ -489,6 +502,21 @@ def render_markdown(report):
             "The 95% intervals resample paired task deltas "
             f"for {report['bootstrap']['resamples']:,} draws within each group. "
             "Intervals require at least two complete pairs and use the observed seed.",
+            "",
+            "### Overall sensitivity to shared experience",
+            "",
+            "Tasks within a practice area can share lessons. This sensitivity analysis "
+            "resamples whole areas with replacement and weights each paired task equally. "
+            "It uses the same overall differences and requires complete grades and at least "
+            "two areas.",
+            "",
+            "| Metric | Overall difference (pp) | 95% area-cluster CI (pp) |",
+            "| --- | ---: | --- |",
+            *(
+                f"| {label} | {_percent(overall['metrics'][metric]['delta'], signed=True)} | "
+                f"{_interval(overall['area_cluster_ci95'][metric])} |"
+                for metric, label in (("macro_partial", "Macro Partial"), ("all_pass", "All-pass"))
+            ),
             "",
             "## Practice areas",
             "",

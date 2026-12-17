@@ -103,11 +103,16 @@ class OpenAIProvider:
     price: Mapping[str, float] = field(default_factory=dict)
     defaults: Mapping[str, Any] = field(default_factory=dict)
     max_concurrency: int = 32
-    _slots: asyncio.Semaphore | None = field(default=None, repr=False)
+    _slots: asyncio.Semaphore | None = field(default=None, init=False, repr=False, compare=False)
+    _slot_loop: asyncio.AbstractEventLoop | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
 
     @classmethod
     def from_env(cls, model: str, *, prefix: str = "", **kwargs: Any) -> OpenAIProvider:
         """Endpoint from ``{prefix}LLM_BASE_URL`` and ``{prefix}LLM_API_KEY``."""
+        if prefix and not prefix.endswith("_"):
+            prefix += "_"
         base = os.environ.get(f"{prefix}LLM_BASE_URL")
         key = os.environ.get(f"{prefix}LLM_API_KEY")
         if not base or not key:
@@ -120,7 +125,9 @@ class OpenAIProvider:
         #   loops blocking on SyncModel), which must not starve HTTP calls;
         # * daemon: a hung request never blocks interpreter exit after an
         #   interrupt (executor threads are joined at exit).
-        if self._slots is None:
+        loop = asyncio.get_running_loop()
+        if self._slots is None or self._slot_loop is not loop:
+            self._slot_loop = loop
             self._slots = asyncio.Semaphore(self.max_concurrency)
         async with self._slots:
             resp: ChatResponse = await _in_daemon_thread(
@@ -130,8 +137,13 @@ class OpenAIProvider:
 
     def _post(self, request: urllib.request.Request, timeout: float) -> dict[str, Any]:
         with urllib.request.urlopen(request, timeout=timeout) as resp:
-            if "text/event-stream" in (resp.headers.get("Content-Type") or ""):
-                return read_sse_stream(resp, idle_timeout_s=self.idle_timeout_s)
+            if "text/event-stream" in (resp.headers.get("Content-Type") or "").lower():
+                stream = read_sse_stream(resp, idle_timeout_s=self.idle_timeout_s)
+                usage = stream["usage"]
+                if any(usage.get(k) is None for k in ("prompt_tokens", "completion_tokens")):
+                    # Another request could duplicate an already billable generation.
+                    raise ModelError("completed stream has unknown token usage")
+                return stream
             payload: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
             return payload
 
@@ -232,7 +244,7 @@ def read_sse_stream(resp: Any, *, idle_timeout_s: float | None = None) -> dict[s
     finish: str | None = None
     usage: dict[str, Any] | None = None
     model: str | None = None
-    flowing = False
+    done = flowing = False
     for raw in resp:
         line = raw.decode("utf-8", "replace").strip()
         if not line.startswith("data:"):
@@ -242,6 +254,7 @@ def read_sse_stream(resp: Any, *, idle_timeout_s: float | None = None) -> dict[s
             flowing = True
         chunk = line[5:].strip()
         if chunk == "[DONE]":
+            done = True
             break
         try:
             event = json.loads(chunk)
@@ -250,13 +263,16 @@ def read_sse_stream(resp: Any, *, idle_timeout_s: float | None = None) -> dict[s
                 raise http.client.IncompleteRead(raw) from error
             raise
         model = event.get("model") or model
-        # Only the terminal frame (empty `choices`, after a finish_reason) carries real usage:
-        # gateways routinely attach a zero placeholder to content chunks, and accepting those
-        # would bill the call at zero. See the Harvey strict-stream tests.
-        if event.get("choices") == [] and event.get("usage") is not None and finish is not None:
-            if usage is not None and usage != event["usage"]:
+        # Ignore placeholder counts on content chunks. Some gateways include
+        # usage with the finish reason, others send a separate final summary.
+        finishing = any(c.get("finish_reason") for c in event.get("choices") or [])
+        summary = event.get("choices") == [] and finish is not None
+        if event.get("usage") is not None and (summary or finishing):
+            incoming = event["usage"]
+            if summary and usage and usage != incoming:
                 raise ValueError("conflicting final stream usage")
-            usage = event["usage"]
+            if summary or incoming.get("prompt_tokens") or incoming.get("completion_tokens"):
+                usage = incoming
         for choice in event.get("choices") or []:
             delta = choice.get("delta") or {}
             if isinstance(delta.get("content"), str):
@@ -278,6 +294,8 @@ def read_sse_stream(resp: Any, *, idle_timeout_s: float | None = None) -> dict[s
             finish = choice.get("finish_reason") or finish
     if finish is None and not content and not calls:
         raise ValueError("stream ended without a completion")
+    if finish is None and not done:
+        raise http.client.IncompleteRead(b"")
     message: dict[str, Any] = {"role": "assistant", "content": "".join(content)}
     if reasoning:
         message["reasoning_content"] = "".join(reasoning)
@@ -309,9 +327,14 @@ async def _in_daemon_thread(fn: Callable[..., Any], *args: Any) -> Any:
         try:
             value = fn(*args)
         except BaseException as exc:  # noqa: BLE001 - re-raised in the awaiting task
-            loop.call_soon_threadsafe(deliver, False, exc)
+            ok, value = False, exc
         else:
-            loop.call_soon_threadsafe(deliver, True, value)
+            ok = True
+        try:
+            loop.call_soon_threadsafe(deliver, ok, value)
+        except RuntimeError:
+            if not loop.is_closed():
+                raise
 
     threading.Thread(target=target, name="model-call", daemon=True).start()
     return await future

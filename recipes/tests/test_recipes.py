@@ -5,6 +5,7 @@ a recipe that still completes while having lost its X/Y discipline is broken in
 the way that matters.
 """
 
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from recipes.accumulation import recipe as accumulation
 from recipes.meta_optimization import recipe as meta_optimization
 from recipes.single_layer_search import recipe as single_layer_search
 from recipes.test_time_adaptation import recipe as test_time_adaptation
-from recurva import Experiment, RunResult
+from recurva import Experiment, RunResult, Store
 
 
 async def _run(module, tmp_path: Path, name: str) -> RunResult:
@@ -51,6 +52,12 @@ async def test_accumulation_outer_layer_is_unverified(tmp_path: Path):
     """Pattern: the outer layer accumulates; it has no Y, so it claims nothing."""
     r = await _run(accumulation, tmp_path, "acc")
 
+    store = Store(tmp_path / "acc")
+    lessons = [r.x[c.id]["episode"].diagnostics["lesson"] for c in r.candidates]
+    assert len(lessons) == len(accumulation.STREAM)
+    for i, candidate in enumerate(r.candidates):
+        assert store.read_json(candidate.targets["library"])["lessons"] == lessons[:i]
+    assert store.read_json(r.outputs["library"])["lessons"] == lessons
     assert r.y == {}, "the outer layer deliberately has no Y"
     assert r.cost.get("child_runs", 0) >= 1, "each task runs an inner layer"
 
@@ -73,3 +80,43 @@ def test_every_recipe_offers_the_documented_entry_points(module):
     """recipes/README.md promises definitions(...) and a main() with --out."""
     assert callable(module.definitions) and callable(module.main)
     module.definitions().validate()
+
+
+@pytest.mark.parametrize(
+    ("define", "params"),
+    [
+        (single_layer_search.definitions, {}),
+        (test_time_adaptation.definitions, {}),
+        (accumulation.definitions, {}),
+        (meta_optimization.inner_layer, {"task": "a"}),
+    ],
+    ids=["single-layer", "adaptation", "accumulation", "meta-inner"],
+)
+async def test_resume_after_two_steps_matches_uninterrupted_run(
+    tmp_path, monkeypatch, define, params
+):
+    reference = await Experiment(tmp_path / "reference").run(define(), params=params)
+    assert reference.status in ("completed", "stopped")
+    folder = tmp_path / "interrupted"
+    exp = Experiment(folder)
+    layer = define()
+    step = layer.method.step
+
+    async def interrupt_before_third_step(self, ctx):
+        if ctx.step == 3:
+            exp.interrupt()
+            await asyncio.sleep(0)
+        return await step(self, ctx)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(layer.method, "step", interrupt_before_third_step)
+        interrupted = await exp.run(layer, params=params)
+        assert interrupted.status == "cancelled"
+
+    resumed = await Experiment(folder).run(define(), params=params, resume=True)
+    assert resumed.status == reference.status
+    assert resumed.candidates == reference.candidates
+    assert resumed.objective_x == reference.objective_x
+    assert resumed.objective_y == reference.objective_y
+    assert resumed.retained == reference.retained
+    assert resumed.outputs == reference.outputs

@@ -155,19 +155,27 @@ class Episode:
 class Accumulate(MethodBase):
     """Merge lessons from completed tasks and submit the library for the next task."""
 
-    async def step(self, ctx):
-        library = dict(ctx.read_json(ctx.targets.base("library")))
-        lessons = list(library["lessons"])
-        for v in ctx.feedback.views():
-            lesson = v.payload["episode"]["diagnostics"].get("lesson")
+    def _lessons(self, ctx):
+        lessons = list(ctx.read_json(ctx.targets.base("library"))["lessons"])
+        for view in ctx.views():
+            if view.failed:
+                raise RuntimeError(f"Episode failed for {view.candidate_id}")
+            lesson = view.payload["episode"]["diagnostics"].get("lesson")
             if lesson:
                 lessons.append(lesson)
+        return lessons
+
+    async def step(self, ctx):
+        lessons = self._lessons(ctx)
         task = list(STREAM)[ctx.step - 1]
         ctx.metric("library/lessons", len(lessons))  # Track library size.
         snap = ctx.put_json({"lessons": lessons})
-        ctx.outputs["library"] = snap
         # Keep the main candidate name stable and store the task ID in metadata.
         return Commit([Candidate({"library": snap}, name="library", metadata={"task": task})])
+
+    async def finalize(self, ctx):
+        # The last episode finishes after its input library has been committed.
+        ctx.outputs["library"] = ctx.put_json({"lessons": self._lessons(ctx)})
 
 
 def definitions() -> LayerDefinition:

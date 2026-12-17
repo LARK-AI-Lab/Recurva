@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import signal
 import subprocess
 import sys
@@ -16,7 +15,7 @@ from recurva import Experiment, LayerDefinition, OpenAIProvider
 
 from . import splits
 from .agent import SHUTDOWN
-from .llm import endpoint_prefix, load_dotenv
+from .llm import LLMError, configured_model, endpoint_prefix, load_dotenv
 from .recipe import Config, checked_plan, definitions, dump, summary
 from .recursion import cleanup_containers
 
@@ -106,7 +105,10 @@ def main(
 
     load_dotenv(".env")
     cfg = Config(out=args.out, k=args.k, width=args.width, docker_slots=args.docker_slots)
-    model_id = os.environ.get("H2_MODEL", "deepseek-v4.1-flash-1017")
+    try:
+        model_id = configured_model()
+    except LLMError as exc:
+        ap.error(str(exc))
     model = OpenAIProvider.from_env(
         model_id,
         # H2_ENDPOINT=backup uses BACKUP_LLM_BASE_URL / BACKUP_LLM_API_KEY from .env

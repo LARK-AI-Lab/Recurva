@@ -1,3 +1,5 @@
+import errno
+
 import pytest
 
 from examples.harvey.lab_executor import stage_result
@@ -72,7 +74,12 @@ def test_reflection_rejects_symlinks(tmp_path, link_name):
     (outside / "reflection.md").write_text(ENTRY)
     link = tmp_path / link_name
     link.parent.mkdir(parents=True, exist_ok=True)
-    link.symlink_to(outside / "reflection.md" if link.suffix else outside)
+    try:
+        link.symlink_to(outside / "reflection.md" if link.suffix else outside)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314 or exc.errno in (errno.EPERM, errno.ENOTSUP):
+            pytest.skip(f"Cannot create symlinks on this system: {exc}")
+        raise
     with pytest.raises(ValueError, match="reflection path"):
         reflect(tmp_path)
 

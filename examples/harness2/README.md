@@ -80,7 +80,11 @@ evaluate a different variant.
 ```
 
 Results go to `runs/office-test/test_summary.json`. If you ran with `--category all`,
-pass the individual category subdirectories to `--runs`.
+pass the individual category subdirectories to `--runs`. Evaluate runs with
+overlapping task IDs separately. To restrict evaluation, list every desired
+name in `--only`, including the baseline (for example, `--only TASK_ID,base:doc-ops`).
+Unknown names stop evaluation before model setup. Raw rollouts use `rollouts/cN/`,
+where `N` is the zero-based candidate index in the evaluation commit.
 
 ## Reading results
 

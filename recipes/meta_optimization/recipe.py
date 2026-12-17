@@ -65,6 +65,12 @@ class InnerSearch(MethodBase):
     def __init__(self) -> None:
         self.step_size: float | None = None
 
+    def state(self):
+        return {"step_size": self.step_size}
+
+    def load_state(self, state):
+        self.step_size = state["step_size"]
+
     async def step(self, ctx):
         if self.step_size is None:
             self.step_size = float(ctx.params["initial_step"])

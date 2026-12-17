@@ -1,4 +1,4 @@
-"""One execution, two disclosures: a shared Executor for X and Y (refactor item #2)."""
+"""One execution, two disclosures: a shared Executor for X and Y."""
 
 from __future__ import annotations
 
@@ -91,7 +91,8 @@ async def test_each_candidate_executes_once_for_x_and_y(tmp_path: Path):
     assert any(
         e["type"] == "usage" and e["source"] == "executor" and not e["sealed"] for e in events
     )
-    assert all(e["sealed"] for e in events if e["type"] == "execution.finished")
+    executions = [e for e in events if e["type"] == "execution.finished"]
+    assert executions and all(e["sealed"] for e in executions)
 
 
 async def test_resume_reuses_logged_execution(tmp_path: Path):

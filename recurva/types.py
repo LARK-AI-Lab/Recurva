@@ -6,8 +6,10 @@ when a run starts; records are immutable once created.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
 from .store import Snapshot
@@ -54,6 +56,10 @@ class CommittedCandidate:
     metadata: Mapping[str, Any]
     main: bool = False
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "targets", MappingProxyType(dict(self.targets)))
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
     def to_json(self) -> dict[str, Any]:
         return {
             "id": self.id,
@@ -70,7 +76,7 @@ class CommittedCandidate:
 
 @dataclass(frozen=True)
 class Commit:
-    """What a Method step returns: one batch of candidates (or none to abort)."""
+    """What a Method step returns: one batch of candidates (possibly empty)."""
 
     candidates: Sequence[Candidate]
     stop: bool = False  # Method requests the run to stop after this step
@@ -104,15 +110,18 @@ class EvaluationRecord:
       outputs, reasons) and ``artifacts`` (snapshots).
 
     For X, the layer's ``feedback`` policy projects the whole record into the
-    Feedback View a Method reads; for Y, the record stays sealed. The layer's
-    ``objective_x`` / ``objective_y`` optionally reduce ``metrics`` to one value
-    for observation and retention; they are not required.
+    Feedback View a Method reads; for Y, the record stays sealed.
+    Objectives reduce metrics to a scalar. X objectives are optional. Layers
+    with Y suites must declare an objective for retention.
     """
 
     metrics: Metrics
     cases: Sequence[Mapping[str, Any]] = ()
     diagnostics: Mapping[str, Any] = field(default_factory=dict)
     artifacts: Mapping[str, Snapshot] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "cases", tuple(self.cases))
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -185,7 +194,9 @@ def primary_metric(name: str, suite: str | None = None) -> Objective:
     def objective(records: Mapping[str, EvaluationRecord]) -> float | None:
         if not records:
             return None
-        rec = records[suite] if suite is not None else next(iter(records.values()))
+        rec = records.get(suite) if suite is not None else next(iter(records.values()))
+        if rec is None:
+            return None
         value = rec.metrics.get(name)
         return None if value is None else float(value)
 
@@ -247,6 +258,13 @@ class Budget:
     """
 
     limits: Mapping[str, Limit] = field(default_factory=dict)
+
+    def validate(self) -> None:
+        for dim, limit in self.limits.items():
+            if limit.mode not in ("hard", "soft", "observe"):
+                raise ValueError(f"invalid budget mode for {dim!r}: {limit.mode!r}")
+            if not math.isfinite(limit.amount) or limit.amount < 0:
+                raise ValueError(f"budget for {dim!r} must be finite and non-negative")
 
 
 # ---------------------------------------------------------------------------
@@ -317,7 +335,7 @@ class LayerDefinition:
     """Static description of one loop layer."""
 
     name: str
-    targets: Mapping[str, Snapshot | Any]  # Snapshot, or a JSON value / {path: text} tree
+    targets: Mapping[str, Snapshot | Any]  # Snapshot, JSON value, or TreeValue
     method: Callable[[], Method] | None = None
     x: Mapping[str, Evaluator] = field(default_factory=dict)
     y: Mapping[str, Evaluator] = field(default_factory=dict)
@@ -342,8 +360,18 @@ class LayerDefinition:
         return 1 + max(inner.definition.level() for inner in self.inner.values())
 
     def validate(self) -> None:
+        self._validate(frozenset())
+
+    def _validate(self, ancestors: frozenset[int]) -> None:
+        if id(self) in ancestors:
+            raise ValueError(f"cycle in inner layers at {self.name!r}")
         if not self.name:
             raise ValueError("LayerDefinition needs a name")
+        if self.name in (".", "..") or any(ch in self.name for ch in "/\\:\0"):
+            raise ValueError(f"invalid layer name: {self.name!r}")
+        self.budget.validate()
+        if self.controls.eval_concurrency < 1:
+            raise ValueError("eval_concurrency must be >= 1")
         if self.method is None:
             # Methodless boundary layers are not supported yet.
             raise ValueError(f"layer {self.name!r}: a Method factory is required")
@@ -356,7 +384,15 @@ class LayerDefinition:
         for name, inner in self.inner.items():
             if not isinstance(inner, InnerLayer):
                 raise ValueError(f"layer {self.name!r}: inner {name!r} must be an InnerLayer")
-            inner.definition.validate()
+            policy = inner.policy
+            unknown = policy.observe - {"status", "retained", "x", "y", "steps", "cost", "outputs"}
+            if unknown:
+                raise ValueError(f"unknown observe fields: {sorted(unknown)}")
+            if invalid := policy.mutate - {"targets", "params"}:
+                raise ValueError(f"unknown mutate fields: {sorted(invalid)}")
+            if policy.budget is not None:
+                policy.budget.validate()
+            inner.definition._validate(ancestors | {id(self)})
 
 
 # ---------------------------------------------------------------------------

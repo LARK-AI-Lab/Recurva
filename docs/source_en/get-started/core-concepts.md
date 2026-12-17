@@ -38,16 +38,16 @@ When you choose what Y measures, you choose what you will be able to claim.
 
 | Y measured on | You can claim |
 |---|---|
-| the same instance the layer just worked on | this instance got better |
-| **held-out** instances the layer never touched | the improvement generalizes |
+| the same instance the layer just worked on | performance on this instance |
+| **held-out** instances the layer never touched | performance on the independent sample |
 
 Choose the evaluation tasks to match the claim. If a validation score guides
 selection, keep a separate test split for the final assessment.
 
 ## Who consumes Y
 
-A layer that produces Y needs a consumer *outside* itself. There are exactly
-three, and a layer whose Y has none is measuring something nobody acts on:
+Decide who will use each declared Y. An accumulation layer may omit Y
+and publish an unverified library for later evaluation.
 
 | Consumer | When | How you write it |
 |---|---|---|
@@ -57,9 +57,9 @@ three, and a layer whose Y has none is measuring something nobody acts on:
 
 ```{warning}
 A parent consuming a child's Y does **not** turn that Y into the parent's own.
-For the parent to claim a verified improvement it needs its own Y, sealed from
-its own Method — usually "run the whole child improvement process on held-out
-tasks". That is the [meta-optimization](../recipes/meta-optimization.md)
+To compare improvement strategies, give the parent its own Y, sealed from
+its Method. Test any selected winner against the baseline on fresh tasks.
+See the [meta-optimization](../recipes/meta-optimization.md)
 pattern.
 ```
 
@@ -77,12 +77,13 @@ X / Y suite (Evaluator) ──→ EvaluationRecord
   X: the feedback policy projects the record into a view ──→ Method
   Y: the whole record is sealed ──→ you / retention / an authorized parent
 
-  objective_x / objective_y: optionally reduce metrics to one number
+  objective_x (optional) / objective_y (required with Y): reduce metrics
 ```
 
 `objective_y` is **required** whenever you declare a `y` suite, because
-retention compares candidates by it. `objective_x` is optional — set it only if
-you want an X curve or an X-based stop condition.
+retention compares candidates by it. The optional `objective_x` is computed
+at the end for reporting. Early stopping via `stop_when` reads X feedback
+views directly.
 
 ## A layer and its step loop
 
@@ -111,8 +112,9 @@ flowchart LR
     Y --> R
 ```
 
-X and Y are scheduled together as soon as a candidate is committed. Y never
-blocks the Method. Retention runs once, at the end.
+X and Y are scheduled together when a candidate is committed. The Method
+does not wait directly for Y, though Y can occupy shared evaluation slots.
+Retention runs at the end of a successful run with Y.
 
 ## Nesting
 
@@ -125,9 +127,8 @@ says what the parent may change about the child, `observe` says what comes back.
 **`observe` excludes `"y"` by default** — the child's sealed score does not leak
 upward unless you say so.
 
-This is the only channel between layers, which makes it the only place you have
-to look to know what a parent can learn. See
-[Nested layers](../guides/nested-layers.md).
+Review the edge permissions alongside shared files and any other channels
+outside the API. See [Nested layers](../guides/nested-layers.md).
 
 ## The event log
 

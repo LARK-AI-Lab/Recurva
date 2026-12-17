@@ -66,7 +66,6 @@ class Experiment:
         self.store = Store(root)
         self.models: dict[str, ModelProvider] = dict(models or {})
         self.journal = journal.load(self.store.events())
-        self._ids = itertools.count(self.journal.max_id + 1)
         self.runs: dict[str, _Run] = {}
         self.ledger_s = 0.0  # time spent in budget accounting (framework overhead)
         self.interrupted = False
@@ -119,6 +118,10 @@ class Experiment:
     ) -> RunResult:
         """Run (or resume) the outermost LayerRun and wait for it."""
         definition.validate()
+        if self._loop is not None:
+            raise RuntimeError("this experiment is already running")
+        self.journal = journal.load(self.store.replay())
+        self._ids = itertools.count(self.journal.max_id + 1)
         prior = None
         if self.journal.runs:
             if not resume:
@@ -131,6 +134,9 @@ class Experiment:
             if prior.done:
                 self.store.emit("experiment.resumed", run=prior.id, already_finished=True)
                 return prior.result()
+        self.interrupted = False
+        self.runs.clear()
+        self.ledger_s = 0.0
         self.store.emit(
             "experiment.resumed" if prior else "experiment.started",
             layer=definition.name,
@@ -156,6 +162,7 @@ class Experiment:
         try:
             result = await run.start()
         finally:
+            self._loop = None
             self._remove_signal_handlers(installed)
         wall = time.monotonic() - started
         store_s = self.store.busy_s - store_before
@@ -215,7 +222,8 @@ class Experiment:
             else Account(run_id, None, limits, self._warn)
         )
         if prior is not None:
-            _restore_usage(account, prior.usage, own=True)
+            account.self_usage.update(prior.usage)
+            account.subtree_usage.update(prior.subtree_usage)
         run = _Run(
             self,
             run_id,
@@ -259,10 +267,9 @@ class Experiment:
         if prior is not None and prior.done:
             result = prior.result()
             parent.emit("child.reused", child=prior.id, key=key)
-            _restore_usage(parent.account, result.cost, own=False)
             return project(result, policy.observe)
         if prior is None:
-            by_id = {c.id: c for c in parent.candidates}
+            by_id = parent.by_id
             step = origin.get("step")
             if step is None and origin.get("candidate") in by_id:
                 step = by_id[origin["candidate"]].step
@@ -285,17 +292,6 @@ class Experiment:
 
     def _warn(self, run_id: str, dimension: str, used: float, limit: float) -> None:
         self.store.emit("budget.warning", run=run_id, dimension=dimension, used=used, limit=limit)
-
-
-def _restore_usage(account: Account, usage: Mapping[str, float], *, own: bool) -> None:
-    """Re-apply usage already recorded in the log (no new usage events)."""
-    clean = {k: float(v) for k, v in usage.items() if v}
-    if not clean:
-        return
-    try:
-        account.charge(clean, own=own)
-    except BudgetExceeded:
-        pass  # enforced again on the next real charge
 
 
 def project(result: RunResult, observe: frozenset[str]) -> ChildView:
@@ -365,6 +361,7 @@ class _Run:
             self.base[name] = snap
         self.method: Method | None = None
         self.candidates: list[CommittedCandidate] = []
+        self.by_id: dict[str, CommittedCandidate] = {}
         self.x: dict[str, dict[str, EvaluationRecord]] = {}
         self.y: dict[str, dict[str, EvaluationRecord]] = {}
         self.views: list[FeedbackView] = []
@@ -427,15 +424,24 @@ class _Run:
         try:
             self.account.charge(clean)
         except BudgetExceeded as exc:
-            target = self.sched.runs.get(exc.run_id)
-            if target is not None and target.exhausted is None:
-                target.exhausted = exc
-                target.emit("budget.exhausted", dimension=exc.dimension, message=str(exc))
-                if target.task is not None and target.task is not asyncio.current_task():
-                    target.task.cancel()
+            for violation in (exc, *exc.ancestors):
+                self.sched.runs[violation.run_id]._exhaust(violation)
             raise
         finally:
             self.sched.ledger_s += time.perf_counter() - started
+
+    def _exhaust(self, exc: BudgetExceeded) -> None:
+        if self.exhausted is not None:
+            return
+        self.exhausted = exc
+        self.emit("budget.exhausted", dimension=exc.dimension, message=str(exc))
+        if self.task is not None and self.task is not asyncio.current_task():
+            if not self.task.cancelling():
+                self.task.cancel()
+
+    def _expire(self, limit: float) -> None:
+        elapsed = time.monotonic() - self.account.started
+        self._exhaust(BudgetExceeded(self.id, "wall_seconds", elapsed, limit))
 
     def next_call(self, origin: Mapping[str, Any]) -> int:
         k = journal.dumps(sorted(origin.items()))
@@ -453,7 +459,8 @@ class _Run:
             return await asyncio.shield(self.task)
         except asyncio.CancelledError:
             # Our caller was cancelled: cancel this run (and its subtree) too.
-            self.task.cancel()
+            if not self.task.cancelling():
+                self.task.cancel()
             raise
 
     async def _main(self) -> RunResult:
@@ -478,7 +485,15 @@ class _Run:
             )
         status: RunStatus = "completed"
         error: str | None = None
+        deadline = None
+        wall = self.account.limits.get("wall_seconds")
         try:
+            self.account.check()
+            if wall is not None and wall.mode == "hard":
+                remaining = wall.amount - (time.monotonic() - self.account.started)
+                deadline = asyncio.get_running_loop().call_later(
+                    remaining, self._expire, wall.amount
+                )
             assert defn.method is not None
             self.method = defn.method()
             if hasattr(self.method, "initialize"):
@@ -496,20 +511,24 @@ class _Run:
             await self._drain()
             if hasattr(self.method, "finalize"):
                 await self.method.finalize(RunContext(self))
+            self.account.check()
         except asyncio.CancelledError:
             await self._cancel_pending()
             if self.sched.interrupted:
                 self.emit("run.finished", status="cancelled", interrupted=True, steps=self.steps)
                 if self.parent is None:
                     asyncio.current_task().uncancel()  # type: ignore[union-attr]
-                    return self._result("cancelled", "interrupted", retention=False)
+                    return self._result("cancelled", "interrupted", score=False)
                 raise
             if self.exhausted is None and not self._in_exhausted_subtree():
                 self.emit("run.finished", status="cancelled", steps=self.steps)
                 raise
             asyncio.current_task().uncancel()  # type: ignore[union-attr]
             status = "budget_exhausted"
+            error = str(self.exhausted) if self.exhausted else "ancestor budget exhausted"
         except BudgetExceeded as exc:
+            if exc.run_id == self.id:
+                self._exhaust(exc)
             await self._cancel_pending()
             status = "budget_exhausted"
             error = str(exc)
@@ -517,7 +536,15 @@ class _Run:
             await self._cancel_pending()
             status, error = "failed", f"{type(exc).__name__}: {exc}"
             self.emit("run.error", error=error, traceback=traceback.format_exc())
-        result = self._result(status, error)
+        finally:
+            if deadline is not None:
+                deadline.cancel()
+        try:
+            result = self._result(status, error)
+        except Exception as exc:  # User-supplied objectives and retention policies can fail.
+            status, error = "failed", f"{type(exc).__name__}: {exc}"
+            self.emit("run.error", error=error, traceback=traceback.format_exc())
+            result = self._result(status, error, score=False)
         self.emit(
             "run.finished",
             status=status,
@@ -535,8 +562,10 @@ class _Run:
         """Rebuild committed state from the log; return (next step, stop)."""
         # Steps without a step.committed marker were cut off mid-commit: void.
         last = prior.last_committed_step
-        self.candidates = [c for c in prior.candidates if c.step in prior.committed]
-        keep = {c.id for c in self.candidates}
+        self.candidates = list(prior.candidates)
+        self.by_id = {c.id: c for c in self.candidates}
+        self.outputs.update(prior.outputs)
+        keep = self.by_id.keys()
         self.x = {cid: dict(recs) for cid, recs in prior.x.items() if cid in keep}
         self.y = {cid: dict(recs) for cid, recs in prior.y.items() if cid in keep}
         self.views = [v for v in prior.views if v.candidate_id in keep]
@@ -585,7 +614,13 @@ class _Run:
         result = await self.method.step(StepContext(self, step))
         if isinstance(result, Abort):
             self._auto_checkpoint(step)
-            self.emit("step.committed", step=step, stop=result.stop, candidates=[])
+            self.emit(
+                "step.committed",
+                step=step,
+                stop=result.stop,
+                candidates=[],
+                outputs=journal.encode(self.outputs),
+            )
             self.emit("step.finished", step=step, aborted=result.reason)
             return result.stop
         if not isinstance(result, Commit):
@@ -595,7 +630,11 @@ class _Run:
         self._auto_checkpoint(step)
         committed = self._commit(step, result)
         self.emit(
-            "step.committed", step=step, stop=result.stop, candidates=[c.id for c in committed]
+            "step.committed",
+            step=step,
+            stop=result.stop,
+            candidates=[c.id for c in committed],
+            outputs=journal.encode(self.outputs),
         )
         if self.defn.controls.await_x:
             pending = [self.x_tasks[c.id] for c in committed if c.id in self.x_tasks]
@@ -648,6 +687,7 @@ class _Run:
                 main=cand.main or single,
             )
             self.candidates.append(cc)
+            self.by_id[cc.id] = cc
             out.append(cc)
             self.emit("commit", step=step, candidate=cc.to_json())
             if self.defn.x:
@@ -765,27 +805,31 @@ class _Run:
         tasks += list(self.exec_tasks.values())
         tasks += [c.task for c in self.children if c.task is not None]
         for t in tasks:
-            if not t.done():
+            if not t.done() and not (isinstance(t, asyncio.Task) and t.cancelling()):
                 t.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    def _result(self, status: RunStatus, error: str | None, *, retention: bool = True) -> RunResult:
+    def _result(self, status: RunStatus, error: str | None, *, score: bool = True) -> RunResult:
         defn = self.defn
         ox = {
             c.id: (
-                defn.objective_x(self.x[c.id]) if defn.objective_x and self.x.get(c.id) else None
+                defn.objective_x(self.x[c.id])
+                if score and defn.objective_x and self.x.get(c.id)
+                else None
             )
             for c in self.candidates
         }
         oy = {
             c.id: (
-                defn.objective_y(self.y[c.id]) if defn.objective_y and self.y.get(c.id) else None
+                defn.objective_y(self.y[c.id])
+                if score and defn.objective_y and self.y.get(c.id)
+                else None
             )
             for c in self.candidates
         }
         retained: list[str] = []
-        if retention and defn.y and status in ("completed", "stopped"):
+        if score and defn.y and status in ("completed", "stopped"):
             scored = [Scored(c, oy[c.id]) for c in self.candidates]
             retained = list(defn.retention(scored, None))
             self.emit(
@@ -795,8 +839,7 @@ class _Run:
                 objective_y=oy,
                 retained=retained,
             )
-        by_id = {c.id: c for c in self.candidates}
-        retained_targets = dict(by_id[retained[0]].targets) if retained else {}
+        retained_targets = dict(self.by_id[retained[0]].targets) if retained else {}
         return RunResult(
             run_id=self.id,
             layer=defn.name,
