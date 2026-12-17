@@ -21,7 +21,7 @@ budget = Budget({
 | `cost_usd` | model calls, when the provider has a price |
 | `wall_seconds` | elapsed for that run since start or resume |
 | `evaluations` | each successful X or Y suite return |
-| `child_runs` | each inner-layer call |
+| `child_runs` | each attempt to start a new child, before admission |
 | `steps` | each step |
 
 A hard `wall_seconds` limit schedules an event-loop timer for each run,
@@ -30,7 +30,9 @@ code delays cancellation until it yields control. Resume restarts the clock.
 Use external cleanup hooks to stop work outside the event loop.
 
 Set `price` for every paid [provider](models.md) and verify `cost_usd` on
-a pilot. The report's `--price` option only estimates historical spend.
+a pilot. The built-in provider requires both token rates for a hard
+`cost_usd` limit, including one inherited from an ancestor. The report's
+`--price` only estimates historical spend.
 
 Use separate dimensions for your own resources. The runtime counts steps,
 evaluations and child runs automatically.
@@ -52,9 +54,14 @@ covers the highest over-budget subtree.
 
 ## Where a budget can go
 
-Use the parent budget to bound total descendant starts. An edge budget
-applies separately to each child, so `child_runs` there would count calls
-started by that child and its descendants.
+Use the parent budget to limit attempts to start descendants. An edge
+budget applies separately to each child and covers its own descendants.
+
+The parent charges `child_runs` before starting a new child. With a hard
+limit of one, a second attempt brings usage to two and triggers cancellation.
+Only the first child starts. To count actual direct starts, count
+`run.started` events whose `parent` equals the caller's run ID. Reusing or
+resuming a child adds no new start charge.
 
 ```python
 from recurva import Budget, Limit, NestingPolicy

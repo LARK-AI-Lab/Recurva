@@ -46,8 +46,9 @@ generalization, evaluate on separate tasks that did not guide selection.
 - With a small budget there may be only one final candidate, which makes
   "selection" trivial. Check the arithmetic before building selection
   machinery you cannot exercise.
-- X carrying no metrics is correct here, not an omission. Resist adding a score
-  the Method would then optimize.
+- X records a `delivered` flag and supplies the output and trace. The Method
+  chooses by counting inversions in the output. Compare its choice with the
+  per-candidate grades printed by the recipe.
 
 ## Next
 

@@ -489,3 +489,137 @@ def test_provider_can_be_reused_across_event_loops(monkeypatch):
 
     asyncio.run(calls())
     asyncio.run(calls())
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "usage",
+    [
+        None,
+        {"prompt_tokens": 5},
+        {"prompt_tokens": -1, "completion_tokens": 2},
+        {"prompt_tokens": 1, "completion_tokens": False},
+        {"prompt_tokens": 2, "completion_tokens": 0.5},
+        {"prompt_tokens": 0, "completion_tokens": 0},
+    ],
+)
+def test_unknown_completion_usage_never_reposts(monkeypatch, stream, usage):
+    from io import BytesIO
+
+    from recurva.models import ModelError
+
+    requests = []
+
+    def respond(*args, **kwargs):
+        requests.append(1)
+        if stream:
+            chunks = [
+                {"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]},
+                {"choices": [], "usage": usage},
+            ]
+            data = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks)
+            response = BytesIO((data + "data: [DONE]\n\n").encode())
+            response.headers = {"Content-Type": "text/event-stream"}
+        else:
+            payload = {"choices": [{"message": {"content": "ok"}}]}
+            if usage is not None:
+                payload["usage"] = usage
+            response = BytesIO(json.dumps(payload).encode())
+            response.headers = {"Content-Type": "application/json"}
+        return response
+
+    monkeypatch.setattr("urllib.request.urlopen", respond)
+    provider = OpenAIProvider("m", "http://unused", "k", stream=stream, max_backoff_s=0)
+    with pytest.raises(ModelError, match="usage"):
+        provider._chat([], {})
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    "rates",
+    [
+        {"input_tokens": 1},
+        {"input_tokens": -1, "output_tokens": 2},
+        {"input_tokens": 1, "output_tokens": float("nan")},
+        {"input_tokens": 1, "output_tokens": True},
+    ],
+)
+def test_invalid_token_prices_are_rejected(rates):
+    with pytest.raises(ValueError, match="price"):
+        OpenAIProvider("m", "http://unused", "k", price=rates)
+
+
+class OneCall(MethodBase):
+    async def step(self, ctx):
+        await ctx.chat([{"role": "user", "content": "hello"}])
+        return Commit([])
+
+
+async def test_usd_limit_charges_returned_tokens(tmp_path, monkeypatch):
+    provider = OpenAIProvider(
+        "m", "http://unused", "k", stream=False, price={"input_tokens": 1, "output_tokens": 2}
+    )
+    monkeypatch.setattr(
+        provider,
+        "_post",
+        lambda *_: {
+            "choices": [{"message": {"content": "ok"}}],
+            "usage": {"prompt_tokens": 1_000_000, "completion_tokens": 1},
+        },
+    )
+    exp = Experiment(tmp_path, models={"default": provider})
+    result = await exp.run(
+        LayerDefinition("paid", {}, OneCall, budget=Budget({"cost_usd": Limit(0.1)}))
+    )
+    assert result.status == "budget_exhausted"
+    assert result.cost["cost_usd"] == pytest.approx(1.000002)
+    assert result.cost["model_calls"] == 1
+
+
+async def test_ancestor_dollar_limit_requires_price_before_dispatch(tmp_path, monkeypatch):
+    from recurva import InnerLayer
+
+    class Parent(MethodBase):
+        async def step(self, ctx):
+            child = await ctx.children.run("task")
+            ctx.outputs.update(status=child["status"], error=child["error"])
+            return Commit([])
+
+    provider = OpenAIProvider("m", "http://unused", "k")
+    calls = []
+    monkeypatch.setattr(
+        provider,
+        "_post",
+        lambda *_: calls.append(1)
+        or {
+            "choices": [{"message": {"content": "ok"}}],
+            "usage": {"prompt_tokens": 2, "completion_tokens": 1},
+        },
+    )
+    parent = LayerDefinition(
+        "parent",
+        {},
+        Parent,
+        budget=Budget({"cost_usd": Limit(1)}),
+        inner={"task": InnerLayer(LayerDefinition("child", {}, OneCall))},
+    )
+    result = await Experiment(tmp_path, models={"default": provider}).run(parent)
+    assert calls == []
+    assert result.outputs["status"] == "failed"
+    assert "price" in result.outputs["error"] and "cost_usd" in result.outputs["error"]
+
+
+def test_conflicting_terminal_counts_do_not_retry(monkeypatch):
+    from io import BytesIO
+    from unittest.mock import Mock
+
+    from recurva.models import ModelError
+
+    chunks = [*STREAM, {"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 7}}]
+    response = BytesIO(b"".join(f"data: {json.dumps(c)}\n".encode() for c in chunks))
+    response.headers = {"Content-Type": "text/event-stream"}
+    post = Mock(return_value=response)
+    monkeypatch.setattr("urllib.request.urlopen", post)
+    with pytest.raises(ModelError, match="conflicting"):
+        OpenAIProvider("m", "http://unused", "k", max_backoff_s=0)._chat([], {})
+    post.assert_called_once()

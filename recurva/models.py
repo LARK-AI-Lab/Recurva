@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import http.client
 import json
+import math
 import os
 import random
 import threading
@@ -54,6 +55,10 @@ class ModelProvider(Protocol):
 
 class ModelError(RuntimeError):
     pass
+
+
+class _StreamUsageError(ValueError):
+    """A completed SSE response has ambiguous billing data."""
 
 
 def load_dotenv(path: str | os.PathLike[str] = ".env") -> None:
@@ -108,6 +113,21 @@ class OpenAIProvider:
         default=None, init=False, repr=False, compare=False
     )
 
+    def __post_init__(self) -> None:
+        if not self.price:
+            return
+        rates = dict(self.price)
+        for key in ("input_tokens", "output_tokens"):
+            rate = rates.get(key)
+            if (
+                not isinstance(rate, (int, float))
+                or isinstance(rate, bool)
+                or not math.isfinite(rate)
+                or rate < 0
+            ):
+                raise ValueError(f"price must include a finite non-negative rate for {key}")
+        self.price = rates
+
     @classmethod
     def from_env(cls, model: str, *, prefix: str = "", **kwargs: Any) -> OpenAIProvider:
         """Endpoint from ``{prefix}LLM_BASE_URL`` and ``{prefix}LLM_API_KEY``."""
@@ -138,12 +158,7 @@ class OpenAIProvider:
     def _post(self, request: urllib.request.Request, timeout: float) -> dict[str, Any]:
         with urllib.request.urlopen(request, timeout=timeout) as resp:
             if "text/event-stream" in (resp.headers.get("Content-Type") or "").lower():
-                stream = read_sse_stream(resp, idle_timeout_s=self.idle_timeout_s)
-                usage = stream["usage"]
-                if any(usage.get(k) is None for k in ("prompt_tokens", "completion_tokens")):
-                    # Another request could duplicate an already billable generation.
-                    raise ModelError("completed stream has unknown token usage")
-                return stream
+                return read_sse_stream(resp, idle_timeout_s=self.idle_timeout_s)
             payload: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
             return payload
 
@@ -170,6 +185,8 @@ class OpenAIProvider:
             )
             try:
                 payload = self._post(req, timeout)
+            except _StreamUsageError as exc:
+                raise ModelError(str(exc)) from exc
             except urllib.error.HTTPError as exc:
                 detail = exc.read().decode("utf-8", "replace")[:500]
                 last = ModelError(f"HTTP {exc.code}: {detail}")
@@ -187,17 +204,9 @@ class OpenAIProvider:
             else:
                 choices = payload.get("choices") or []
                 if choices and isinstance(choices[0].get("message"), dict):
-                    u = payload.get("usage") or {}
-                    usage = {
-                        "input_tokens": float(u.get("prompt_tokens") or 0),
-                        "output_tokens": float(u.get("completion_tokens") or 0),
-                        "model_calls": 1.0,
-                    }
-                    if self.price:
-                        usage["cost_usd"] = sum(
-                            usage[k] * self.price.get(k, 0.0) / 1e6
-                            for k in ("input_tokens", "output_tokens")
-                        )
+                    # Validate both transports after a completion, outside transport
+                    # retries. Reposting could duplicate an already billable request.
+                    usage = _completion_usage(payload.get("usage"), self.price)
                     return ChatResponse(
                         message=choices[0]["message"],
                         usage=usage,
@@ -217,6 +226,30 @@ class OpenAIProvider:
                 time.sleep(delay)
                 waited += delay
         raise ModelError(f"{last} (after {self.max_attempts} attempts)")
+
+
+def _completion_usage(counts: Any, price: Mapping[str, float]) -> dict[str, float]:
+    if not isinstance(counts, dict):
+        raise ModelError("completed response has unknown token usage")
+    prompt, completion = counts.get("prompt_tokens"), counts.get("completion_tokens")
+    if (
+        type(prompt) is not int
+        or type(completion) is not int
+        or prompt < 0
+        or completion < 0
+        or prompt + completion == 0
+    ):
+        raise ModelError("completed response has missing or invalid token usage")
+    usage = {
+        "input_tokens": float(prompt),
+        "output_tokens": float(completion),
+        "model_calls": 1.0,
+    }
+    if price:
+        usage["cost_usd"] = (
+            prompt * price["input_tokens"] + completion * price["output_tokens"]
+        ) / 1e6
+    return usage
 
 
 def set_read_timeout(resp: Any, seconds: float) -> None:
@@ -269,8 +302,10 @@ def read_sse_stream(resp: Any, *, idle_timeout_s: float | None = None) -> dict[s
         summary = event.get("choices") == [] and finish is not None
         if event.get("usage") is not None and (summary or finishing):
             incoming = event["usage"]
+            if not isinstance(incoming, dict):
+                raise _StreamUsageError("invalid final stream usage")
             if summary and usage and usage != incoming:
-                raise ValueError("conflicting final stream usage")
+                raise _StreamUsageError("conflicting final stream usage")
             if summary or incoming.get("prompt_tokens") or incoming.get("completion_tokens"):
                 usage = incoming
         for choice in event.get("choices") or []:

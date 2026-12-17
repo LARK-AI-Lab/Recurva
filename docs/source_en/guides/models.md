@@ -26,7 +26,12 @@ failover.
 For a dollar budget, pass `price={"input_tokens": input_rate,
 "output_tokens": output_rate}` to **each** paid provider. Use its actual USD
 rates per million tokens. Confirm the pilot logs contain `cost_usd` and add
-a separate hard call or token limit.
+a separate hard call or token limit. Both rates must be finite and
+non-negative. Use an explicit zero for a free direction. The built-in
+provider can omit prices for token-only accounting. When the run or an
+ancestor has a hard `cost_usd` limit, the context rejects an unpriced
+`OpenAIProvider` call before sending the request. Custom providers must
+report their own `cost_usd` in `ChatResponse.usage`.
 
 ```{warning}
 `.env` holds credentials and is git-ignored. Never commit it, and never print
@@ -82,15 +87,19 @@ every smoke run — see [the development workflow](../development/workflow.md).
 Check the report's `retried` count and total backoff. Inspect individual
 model `usage` events for `attempts` and `retry_wait_s`.
 
-## Streaming usage
+## Token accounting
 
 The stream reader treats EOF before `finish_reason` or `[DONE]` as a
 truncated response. The built-in provider retries transport failures.
 For accounting, send `prompt_tokens` and `completion_tokens` on the finish
 frame or a subsequent frame with empty `choices`. Intermediate content
-frames can carry placeholder zeros and are ignored. A completed stream
-without token counts raises `ModelError` without resending the request.
-Reconcile that potentially billable call with the endpoint.
+frames can carry placeholder zeros and are ignored.
+
+For both streaming and non-streaming responses, the built-in provider
+requires two non-negative integer counts with a positive total. Missing
+or invalid counts on a completed response raise `ModelError` without
+resending the request. Reconcile that potentially billable call with the
+endpoint. An evaluator failure appears as `eval.failed` in the event log.
 
 ## Writing your own provider
 

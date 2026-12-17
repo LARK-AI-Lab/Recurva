@@ -164,3 +164,33 @@ async def test_cancelling_feedback_waiter_preserves_shared_evaluation(tmp_path):
         )
     )
     assert result.status == "completed" and len(result.x) == 1
+
+
+@pytest.mark.parametrize(
+    ("placement", "expected_status", "started"),
+    [("parent", "budget_exhausted", 1), ("edge", "completed", 2)],
+)
+async def test_child_run_limits_count_attempts(tmp_path, placement, expected_status, started):
+    class Parent(MethodBase):
+        async def step(self, ctx):
+            for label in ("one", "two"):
+                await ctx.children.run("task", label=label)
+            return Commit([])
+
+    limit = Budget({"child_runs": Limit(1)})
+    edge = NestingPolicy(budget=limit if placement == "edge" else None)
+    root = LayerDefinition(
+        "root",
+        {},
+        Parent,
+        inner={"task": InnerLayer(layer(), edge)},
+        budget=limit if placement == "parent" else Budget(),
+    )
+    exp = Experiment(tmp_path)
+    result = await exp.run(root)
+    assert result.status == expected_status
+    assert result.cost["child_runs"] == 2
+    assert (
+        sum(e["type"] == "run.started" and e["parent"] == result.run_id for e in exp.store.events())
+        == started
+    )

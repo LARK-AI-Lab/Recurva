@@ -44,7 +44,7 @@ commands from a source checkout with its Python environment active. For a
 standalone project, use that project's test and lint commands.
 
 - [Recipe selection](../docs/source_en/recipes/index.md) and
-  [the Chinese guide](../recipes/README.md) explain the four patterns.
+  [the recipe README](../recipes/README.md) explain the four patterns.
 - [Quick start](../README.md) and [API reference](../docs/source_en/guides/api-reference.md)
 - [Layer definitions](../docs/source_en/guides/defining-a-layer.md),
   [Methods](../docs/source_en/guides/methods.md),

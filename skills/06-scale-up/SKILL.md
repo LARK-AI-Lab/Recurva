@@ -45,7 +45,10 @@ The judge uses `BACKUP_LLM_*` only when explicitly selected. Verify
 `cost_usd` and token counts in pilot `usage` events. Inspect `attempts` and
 `retry_wait_s` there and `retried` in the text report. Check the
 [provider guide](../../docs/source_en/guides/models.md) for streaming
-requirements. Report-time `--price` cannot enforce a budget.
+requirements. Under a hard `cost_usd` limit the built-in provider needs
+both rates before dispatch. Charges arrive after a response, so in-flight
+requests can exceed the limit. Reconcile missing usage with the endpoint
+before retrying. Report-time `--price` cannot enforce a budget.
 
 ## Interrupt and resume
 

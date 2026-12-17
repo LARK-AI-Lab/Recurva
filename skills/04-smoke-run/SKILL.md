@@ -29,7 +29,8 @@ python -m recurva.report runs/smoke
 Use [Observability](../../docs/source_en/guides/observability.md) for event
 inspection and optional TensorBoard export.
 
-- Match child counts, labels and candidate names to the intended schedule.
+- Match child `run.started` events, labels and candidate names to the schedule.
+  A budget can block a start after the parent records its `child_runs` charge.
 - `n` counts candidates with numeric objectives. `X(-)` is normal without
   `objective_x`. Check `eval:x:<suite>` and `eval:y:<suite>*` usage and match
   `eval.started`, `eval.finished` and `eval.failed` by candidate, role and suite.

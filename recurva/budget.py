@@ -83,6 +83,16 @@ class Account:
                 self._warned.add(dim)
                 self._warn(self.run_id, dim, used, limit.amount)
 
+    def has_hard_limit(self, dimension: str) -> bool:
+        """Check all budgets charged by this run, including its ancestors."""
+        node: Account | None = self
+        while node is not None:
+            limit = node.limits.get(dimension)
+            if limit is not None and limit.mode == "hard":
+                return True
+            node = node.parent
+        return False
+
     def remaining(self) -> dict[str, float]:
         now = time.monotonic()
         out: dict[str, float] = {}

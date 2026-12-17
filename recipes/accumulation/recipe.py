@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from pathlib import Path
+from statistics import mean
 
 from recurva import (
     Candidate,
@@ -80,21 +81,24 @@ class AdaptWithLibrary(MethodBase):
         library = ctx.read_json(ctx.targets.base("library"))
         cands = {c.id: c for c in ctx.candidates()}
         views = {v.candidate_id: v for v in ctx.feedback.views()}
+        for view in views.values():
+            if view.failed:
+                raise RuntimeError(f"Missing evidence for {view.candidate_id}, see eval.failed")
 
         def passes(cid: str) -> int:
             return int(ctx.read_json(cands[cid].targets["strategy"])["passes"])
 
         if ctx.step == 1:
-            # Estimate the starting pass count from the first lesson and the input length.
-            hint = next((les["passes_per_item"] for les in library["lessons"]), None)
-            start = max(1, round(hint * len(instance))) if hint else 1
+            # Scale the mean of all prior pass rates to this instance.
+            rates = [lesson["passes_per_item"] for lesson in library["lessons"]]
+            start = max(1, round(mean(rates) * len(instance))) if rates else 1
             return Commit([Candidate({"strategy": ctx.put_json({"passes": start})}, name="base")])
         if ctx.step == 2:
             base = passes(next(iter(cands)))
             return Commit(
                 [
                     Candidate({"strategy": ctx.put_json({"passes": n})}, name=role)
-                    for role, n in (("plus1", base + 1), ("double", base * 2))
+                    for role, n in (("plus1", base + 1), ("larger", max(base + 2, base * 2)))
                 ]
             )
         adopted = min(
@@ -145,6 +149,8 @@ class Episode:
         child = await ctx.children.run(
             "task", targets={"library": cand.targets["library"]}, params={"task": task}, label=task
         )
+        if child["status"] not in ("completed", "stopped"):
+            raise RuntimeError(f"Task {task} {child['status']}: {child['error']}")
         out = child["outputs"]
         return EvaluationRecord(
             metrics={"lessons_written": 1.0 if out.get("lesson") else 0.0},
@@ -159,7 +165,7 @@ class Accumulate(MethodBase):
         lessons = list(ctx.read_json(ctx.targets.base("library"))["lessons"])
         for view in ctx.views():
             if view.failed:
-                raise RuntimeError(f"Episode failed for {view.candidate_id}")
+                raise RuntimeError(f"Episode failed for {view.candidate_id}, see eval.failed")
             lesson = view.payload["episode"]["diagnostics"].get("lesson")
             if lesson:
                 lessons.append(lesson)
@@ -202,6 +208,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
     result = asyncio.run(Experiment(args.out).run(definitions()))
+    if result.status not in ("completed", "stopped"):
+        raise SystemExit(f"{result.status}: {result.error or 'see events.jsonl'}")
     for cid, recs in result.x.items():
         d = recs["episode"].diagnostics
         print(cid, d["task"], "adopted", d["adopted"], "lesson", d["lesson"])

@@ -40,7 +40,8 @@ restrict `mutate` and `observe`. The default grants status, retained results
 and cost. Explain any explicit grant of `"y"`, including how you prevent
 the child from seeing its own scores.
 
-Set the parent's `child_runs` limit for total starts in its subtree. For a
+Set the parent's `child_runs` limit for new start attempts in its subtree.
+A blocked attempt counts. For a
 per-child cap, use an edge budget such as
 `Budget({"evaluations": Limit(40)})`. See [Budgets](../../docs/source_en/guides/budgets.md)
 and calibrate limits in node 6.

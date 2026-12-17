@@ -33,7 +33,7 @@ async def test_single_layer_search_verifies_on_held_out_data(tmp_path: Path):
     # retain_best keeps the first of a tie, so compare the value, not the id.
     scores = [v for v in r.objective_y.values() if v is not None]
     assert r.objective_y[r.retained[0]] == max(scores)
-    assert r.retained[0] != max(r.objective_y), "the best Y is not simply the latest step"
+    assert r.retained[0] != r.candidates[-1].id
 
 
 async def test_test_time_adaptation_keeps_its_own_choice(tmp_path: Path):
@@ -66,9 +66,19 @@ async def test_meta_optimization_verifies_the_improvement_process(tmp_path: Path
     """Pattern: both layers have their own X and Y, so the outer gain is verifiable."""
     r = await _run(meta_optimization, tmp_path, "meta")
 
-    assert r.retained, "the outer layer retains by its own held-out Y"
-    assert set(r.objective_x) and set(r.objective_y)
-    assert r.cost.get("child_runs", 0) >= 1, "evaluating a meta candidate runs a whole inner layer"
+    assert len(r.candidates) == len({c.targets["meta"] for c in r.candidates}) == 8
+    assert r.cost["child_runs"] == len(r.candidates) * len(meta_optimization.TASKS)
+    for candidate in r.candidates:
+        cid = candidate.id
+        for record, tasks, score in (
+            (r.x[cid]["train_tasks"], meta_optimization.TRAIN_TASKS, r.objective_x[cid]),
+            (r.y[cid]["heldout_tasks"], meta_optimization.HELDOUT_TASKS, r.objective_y[cid]),
+        ):
+            assert [case["task"] for case in record.cases] == tasks
+            scores = [case["inner_delivered_y"] for case in record.cases]
+            assert score == pytest.approx(sum(scores) / len(tasks))
+            assert record.metrics["inner_delivered_y_spread"] == max(scores) - min(scores)
+    assert r.retained == [max(r.objective_y, key=r.objective_y.get)]
 
 
 @pytest.mark.parametrize(
@@ -89,8 +99,9 @@ def test_every_recipe_offers_the_documented_entry_points(module):
         (test_time_adaptation.definitions, {}),
         (accumulation.definitions, {}),
         (meta_optimization.inner_layer, {"task": "a"}),
+        (meta_optimization.definitions, {}),
     ],
-    ids=["single-layer", "adaptation", "accumulation", "meta-inner"],
+    ids=["single-layer", "adaptation", "accumulation", "meta-inner", "meta-outer"],
 )
 async def test_resume_after_two_steps_matches_uninterrupted_run(
     tmp_path, monkeypatch, define, params

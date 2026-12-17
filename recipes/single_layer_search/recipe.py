@@ -60,6 +60,16 @@ class Accuracy:
         return EvaluationRecord(metrics={"accuracy": acc}, cases=cases)
 
 
+def checked_x(ctx):
+    """Return X feedback by candidate ID, including a check on the final batch."""
+    views = {}
+    for view in ctx.views():
+        if view.failed:
+            raise RuntimeError(f"Missing X feedback for {view.candidate_id}, see eval.failed")
+        views[view.candidate_id] = view.payload
+    return views
+
+
 class CoordinateSearch(MethodBase):
     """Search around the best threshold on X, shrinking the step size each round.
 
@@ -76,11 +86,11 @@ class CoordinateSearch(MethodBase):
         self.step_size = float(state["step_size"])
 
     async def step(self, ctx):
-        views = ctx.feedback.views()  # Only X is visible here.
+        views = checked_x(ctx)
         if views:
-            by_id = {c.id: c for c in ctx.candidates()}
-            best = max(views, key=lambda v: v.payload["train"]["metrics"]["accuracy"])
-            center = float(ctx.read_json(by_id[best.candidate_id].targets["policy"])["threshold"])
+            # max keeps the first tie in commit order, independent of evaluator latency.
+            best = max(ctx.candidates(), key=lambda c: views[c.id]["train"]["metrics"]["accuracy"])
+            center = float(ctx.read_json(best.targets["policy"])["threshold"])
             self.step_size /= 2
         else:
             center = float(ctx.read_json(ctx.targets.base("policy"))["threshold"])
@@ -97,6 +107,9 @@ class CoordinateSearch(MethodBase):
                 for role, t in proposals
             ]
         )
+
+    async def finalize(self, ctx):
+        checked_x(ctx)
 
 
 def definitions(steps: int = 6) -> LayerDefinition:
@@ -119,6 +132,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
     result = asyncio.run(Experiment(args.out).run(definitions()))
+    if result.status not in ("completed", "stopped"):
+        raise SystemExit(f"{result.status}: {result.error or 'see events.jsonl'}")
     by_id = {c.id: c for c in result.candidates}
     retained = [by_id[r].metadata["threshold"] for r in result.retained]
     print("status:", result.status, "retained threshold:", retained)

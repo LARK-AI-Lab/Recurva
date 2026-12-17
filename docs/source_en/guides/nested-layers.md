@@ -116,8 +116,9 @@ what `observe` granted. You never get the child's `LayerRun`.
 2. Compute a **deterministic key** from parent, kind, origin, label and layer.
 3. If a child with that key already finished — only possible on resume — reuse
    it and emit `child.reused`. The restored ledger already includes its usage.
-4. Otherwise charge one `child_runs` and create the child, with its own ledger
-   and merged limits.
+4. Resume interrupted children without a new start charge. For a new child,
+   charge one `child_runs` attempt to the parent. Start the child only if
+   the [budget](budgets.md) permits it.
 5. Project the result through `observe` and return it.
 
 When the parent finishes or is cancelled, unfinished children are cancelled.

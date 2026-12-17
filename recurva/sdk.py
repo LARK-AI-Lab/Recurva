@@ -21,7 +21,7 @@ import asyncio
 from collections.abc import Awaitable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from .models import ChatResponse
+from .models import ChatResponse, ModelError, OpenAIProvider
 from .store import Snapshot
 from .types import ChildView, CommittedCandidate, FeedbackView
 
@@ -84,6 +84,12 @@ class _Common:
         provider = self._run.sched.models.get(model)
         if provider is None:
             raise KeyError(f"model resource {model!r} is not declared")
+        if (
+            isinstance(provider, OpenAIProvider)
+            and not provider.price
+            and self._run.account.has_hard_limit("cost_usd")
+        ):
+            raise ModelError(f"model {model!r} requires price for a hard cost_usd budget")
         resp = await provider.chat(messages, **kwargs)
         self._run.charge(
             resp.usage,

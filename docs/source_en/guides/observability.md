@@ -31,7 +31,7 @@ What to read:
 
 | Part | Tells you |
 |---|---|
-| the tree | run shape, labels, kinds — a child count twice what you expected is a scheduling bug |
+| the tree | run shape, labels and kinds. Compare actual child starts with `child_runs`, which includes attempts blocked by a budget |
 | `X(...)` / `Y*(...)` | best objective and count of candidates with numeric objectives. A dash means no numeric objectives, even if suites ran |
 | `retained=[]` | check policy, status, Y configuration and missing scores. The runtime supplies no baseline |
 | `usage by source` | `eval:x:<suite>`, `eval:y:<suite>` (sealed, `*`), `child:<layer>`, `step`. **A charge under the wrong source is a sealing bug, not a reporting bug** |

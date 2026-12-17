@@ -1,20 +1,71 @@
 """Exercise examples directly from the source checkout, without paid services."""
 
+import ast
 import inspect
 import re
 from pathlib import Path
 from typing import get_args
 
 import recurva
+from recurva import journal
 from recurva.types import RunStatus
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs/source_en"
 
 
+def python_blocks(path):
+    return re.findall(r"^```python\n(.*?)^```", path.read_text(encoding="utf-8"), re.M | re.S)
+
+
+def test_python_fence_syntax():
+    pages = [ROOT / "README.md"]
+    for folder in (DOCS, ROOT / "skills", ROOT / ".claude/skills", ROOT / "recipes"):
+        pages.extend(p for p in folder.rglob("*.md") if "_build" not in p.parts)
+    for page in pages:
+        for index, block in enumerate(python_blocks(page), 1):
+            ast.parse(block, filename=f"{page} (Python block {index})")
+
+
+def test_inline_child_permissions():
+    for page in (
+        DOCS / "get-started/core-concepts.md",
+        ROOT / "skills/01-frame-algorithm/SKILL.md",
+    ):
+        (example,) = re.findall(
+            r"`(NestingPolicy\(observe=.*?\))`", page.read_text(encoding="utf-8")
+        )
+        scope = {"NestingPolicy": recurva.NestingPolicy}
+        exec(compile("policy = " + example, str(page), "exec"), scope)
+        policy = scope["policy"]
+        assert {"status", "retained", "y"} <= policy.observe
+        child = recurva.LayerDefinition("child", {}, recurva.MethodBase)
+        edge = recurva.InnerLayer(child, policy)
+        recurva.LayerDefinition("parent", {}, recurva.MethodBase, inner={"task": edge}).validate()
+
+
+def check_log(root, layer):
+    events = list(recurva.Store(root).events())
+    assert not [event for event in events if event["type"] == "eval.failed"]
+    log = journal.load(events)
+    assert all(run.done for run in log.runs.values())
+    return log.root(layer).result()
+
+
+def test_readme_search(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    path = ROOT / "README.md"
+    scope = {}
+    exec(compile("\n".join(python_blocks(path)), str(path), "exec"), scope)
+    assert capsys.readouterr().out.strip() == "0.9"
+    result = check_log(tmp_path / "runs/search", "threshold")
+    assert result.status == "completed" and result.retained
+    assert result.objective_y[result.retained[0]] == 0.9
+
+
 def run_blocks(page, *markers):
     path = DOCS / f"{page}.md"
-    blocks = re.findall(r"^```python\n(.*?)^```", path.read_text(encoding="utf-8"), re.M | re.S)
+    blocks = python_blocks(path)
     scope = {}
     for marker in markers:
         (block,) = [block for block in blocks if marker in block]
@@ -45,6 +96,8 @@ def test_quickstart(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     run_blocks("get-started/quickstart", "class Climb")
     assert "completed 5 ['climb-1/s4/c0']" in capsys.readouterr().out
+    result = check_log(tmp_path / "runs/climb", "climb")
+    assert result.objective_y[result.retained[0]] == 0
 
 
 def test_nested_example(tmp_path):
@@ -52,7 +105,11 @@ def test_nested_example(tmp_path):
     result = recurva.run(scope["outer"], tmp_path)
     assert result.status == "completed"
     assert result.cost["child_runs"] == 1
-    assert 0 <= result.objective_x[result.candidates[0].id] <= 1
+    replayed = check_log(tmp_path, "meta")
+    assert replayed.objective_x == result.objective_x
+    assert result.candidates
+    for candidate in result.candidates:
+        assert 0 <= result.objective_x[candidate.id] <= 1
 
 
 def test_shared_execution(tmp_path):

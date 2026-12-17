@@ -100,7 +100,7 @@ A `ChildView` always has `run_id`, `layer` and a `fields` mapping. Use
 
 ## What a Method returns
 
-```python
+```text
 Commit(candidates: Sequence[Candidate], stop: bool = False, summary: Mapping = {})
 Abort(reason: str, stop: bool = False)        # a step that produced nothing
 ```
@@ -189,7 +189,7 @@ A `FeedbackView` is `(candidate_id, step, payload, failed=False)`.
 
 ## Running
 
-```python
+```text
 Experiment(root: str | Path, *, models: Mapping[str, ModelProvider] | None = None)
 await Experiment(...).run(definition, *, params=None, resume=False) -> RunResult
 
@@ -216,7 +216,7 @@ run(definition, root, *, models=None, params=None, resume=False) -> RunResult  #
 
 ## Providers
 
-```python
+```text
 OpenAIProvider.from_env(model: str, *, prefix: str = "", **kwargs)
 FakeProvider(respond: Callable[[messages, kwargs], str | Mapping], name="fake")
 load_dotenv(path=".env")
@@ -243,7 +243,7 @@ It returns a `ChatResponse` with `message`, `usage`, `finish_reason`, `model`,
 | `request_timeout_s` | `900.0` | timeout for a non-streaming request |
 | `max_attempts` | `6` | attempts including the first |
 | `max_backoff_s` | `60.0` | backoff cap before jitter |
-| `price` | `{}` | USD per million `input_tokens` and `output_tokens` |
+| `price` | `{}` | USD per million tokens. Set both `input_tokens` and `output_tokens` for a hard dollar budget |
 | `defaults` | `{}` | request options |
 | `max_concurrency` | `32` | simultaneous requests per provider |
 

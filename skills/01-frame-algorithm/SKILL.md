@@ -12,7 +12,7 @@ support any claim.
 ## Read first
 
 Read the [recipe guide](../../docs/source_en/recipes/index.md) or
-[the Chinese guide](../../recipes/README.md), sections 1–3.
+[the recipe README](../../recipes/README.md).
 
 ## The four questions
 
@@ -41,7 +41,7 @@ Name a use outside the proposing Method for each declared Y. Common examples fol
 | Consumer | How |
 |---|---|
 | The developer, plus this layer's retention | set `y=`, `objective_y=`, `retention=` |
-| A parent layer's trusted Evaluator | the edge sets `NestingPolicy(observe={..., "y"})` |
+| A parent layer's trusted Evaluator | the edge sets `NestingPolicy(observe=frozenset({"status", "retained", "y"}))` |
 | A retention policy at the boundary | child's `retention=` uses Y; parent sees only `observe={"retained"}` |
 
 Remove unused Y suites. A layer can explicitly omit Y and produce an

@@ -52,7 +52,7 @@ and publish an unverified library for later evaluation.
 | Consumer | When | How you write it |
 |---|---|---|
 | You, plus this layer's retention | the outermost layer — an implicit "layer zero" that is not a `LayerRun` | set `y=`, `objective_y=`, `retention=`; read Y in the report and the log |
-| A parent layer's trusted Evaluator | the parent scores its own candidates by what a child achieved | the edge sets `NestingPolicy(observe={..., "y"})`; the parent reads it from `ctx.children.run(...)` |
+| A parent layer's trusted Evaluator | the parent scores its own candidates by what a child achieved | the edge sets `NestingPolicy(observe=frozenset({"status", "retained", "y"}))`; the parent reads it from `ctx.children.run(...)` |
 | A retention policy at the boundary | the parent's Method must not see Y, but something must still choose | the child's `retention=` uses Y; the parent observes only `"retained"` |
 
 ```{warning}

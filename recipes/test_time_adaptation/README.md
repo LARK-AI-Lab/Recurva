@@ -8,8 +8,8 @@ the task-level Propose–Probe–Compose loop in Harness².
 ```text
 LayerRun "adapt" (one instance)
   Step 1    Commit [base]
-  Step 2    Commit [variant 1, variant 2] using evidence from base
-  Step 3    Select using X → outputs["adopted"] without another commit
+  Step 2    Commit two variants using the baseline pass count
+  Step 3    Select using X → outputs["adopted"] with no new candidates
   Candidate ── Execute once ┬─ X (output and trace) → method
                             └─ Y (sealed grade) → developer
   Retention    retain_none
@@ -31,8 +31,9 @@ LayerRun "adapt" (one instance)
   Both evaluators call `await ctx.execution()` and expose different parts of the
   result. Recurva logs the sealed result and reuses it on resume.
 - **Distinguish sealed scores from held-out data.** X and Y come from the same
-  instance. Compare `adopted` with each candidate's Y in the report to see whether
-  the method chose the highest-scoring candidate. To test transfer, evaluate
+  instance. The recipe prints the adopted name and the grades by name. Compare
+  them there. The report summarizes the best Y and shows `retained=[]` because
+  the method makes the choice. To test transfer, evaluate
   on separate instances as in [meta-optimization](../meta_optimization/).
 - **Pass the decision to a parent.** The method writes its choice to `ctx.outputs`.
   A parent can read it through `observe={"outputs"}`. See [accumulation](../accumulation/).

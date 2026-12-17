@@ -4,7 +4,9 @@ Two layers. The **outer layer accumulates a library along a stream of tasks**.
 For each task its trusted Evaluator starts an inner run, which adapts on that
 instance (see [test-time adaptation](test-time-adaptation.md)) using the library
 as a starting point, and writes one new lesson at the end. The outer layer folds
-that lesson into the library for the next task.
+that lesson into the library for the next task. The next starting pass count
+uses the mean of all earlier lessons, scaled by the input length. A failed
+child stops the stream before its lesson enters the library.
 
 ```bash
 python -m recipes.accumulation.recipe --out runs/acc

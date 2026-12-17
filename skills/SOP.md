@@ -15,7 +15,7 @@ Gates exist because every one of them has been violated here at real cost.
 4. If a gate fails, go back a node. Do not work around it.
 
 Start node 1 with the [recipe guide](../docs/source_en/recipes/index.md)
-or [its Chinese counterpart](../recipes/README.md). Run repository commands
+or [the recipe README](../recipes/README.md). Run repository commands
 from the checkout root with the project's Python environment active.
 
 ## The nodes

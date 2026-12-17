@@ -7,8 +7,10 @@ dependency (`rfc8785`, for canonical JSON); everything else is optional.
 
 Start from a checkout of the revision you want to run. Verify that it
 contains `scripts/bootstrap.sh` and `pyproject.toml` before continuing.
-The bootstrap and Make commands assume a POSIX shell, Bash and Make.
-Run from the checkout root.
+CI runs the bootstrap and Make commands on Ubuntu 24.04. Run them from
+the checkout root with Bash, Make and a working `python3` on your PATH.
+The bootstrap uses `python3 -m venv` and needs pip in that virtual
+environment before it can install the pinned tools.
 
 ```bash
 bash scripts/bootstrap.sh

@@ -39,7 +39,7 @@ numbers by hand.
 ## Reference material
 
 - [Recipe selection](../../../docs/source_en/recipes/index.md) and
-  [the Chinese guide](../../../recipes/README.md)
+  [the recipe README](../../../recipes/README.md)
 - [Quick start](../../../README.md) and [API reference](../../../docs/source_en/guides/api-reference.md)
 - [`examples/harness2/`](../../../examples/harness2/) — a real two-layer
   experiment with a live LLM.

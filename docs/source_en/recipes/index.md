@@ -18,7 +18,7 @@ Seconds each. No model, no docker.
 | [single-layer search](single-layer-search.md) | 1 | scores and per-case feedback on training cases | held-out cases | you, and `retain_best` | Candidate ranking on validation cases |
 | [test-time adaptation](test-time-adaptation.md) | 1 | execution evidence on the same instance, **no scores** | the same instance, sealed | you, as an oracle; `retain_none` | Performance on this instance |
 | [accumulation](accumulation.md) | 2 | outer: what the inner layer produced | outer: none | — | Growth of an unverified library |
-| [meta-optimization](meta-optimization.md) | 2 | outer: inner Y on **training** tasks, granted by the edge | outer: inner effect on **held-out** tasks, sealed | you, and outer `retain_best` | Validation ranking of improvement strategies |
+| [meta-optimization](meta-optimization.md) | 2 | outer: inner Y on **training** tasks, granted by the edge | outer: inner effect on **held-out** tasks, sealed | you, and outer `retain_complete` | Validation ranking of improvement strategies |
 
 Whenever Y guides selection, compare the winner with its baseline on
 independent test tasks before claiming a general improvement.
