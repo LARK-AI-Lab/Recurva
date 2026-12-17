@@ -82,6 +82,9 @@ class AdaptOnInstance(MethodBase):
 
     async def step(self, ctx):
         views = {v.candidate_id: v for v in ctx.feedback.views()}
+        for view in views.values():
+            if view.failed:
+                raise RuntimeError(f"Missing evidence for {view.candidate_id}, see eval.failed")
         cands = {c.id: c for c in ctx.candidates()}
 
         def passes(cid: str) -> int:
@@ -130,6 +133,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
     result = asyncio.run(Experiment(args.out).run(definitions()))
+    if result.status not in ("completed", "stopped"):
+        raise SystemExit(f"{result.status}: {result.error or 'see events.jsonl'}")
     names = {c.id: c.name for c in result.candidates}
     print("adopted:", result.outputs.get("adopted_name"))
     print("sealed Y (developer view):", {names[k]: v for k, v in result.objective_y.items()})

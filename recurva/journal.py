@@ -91,6 +91,8 @@ class RunLog:
     checkpoints: dict[int, Snapshot] = field(default_factory=dict)  # step -> Method state
     executions: dict[str, Snapshot] = field(default_factory=dict)  # candidate -> result
     usage: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    subtree_usage: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    outputs: dict[str, Any] = field(default_factory=dict)
     finished: dict[str, Any] | None = None
 
     @property
@@ -136,9 +138,11 @@ class Journal:
     runs: dict[str, RunLog]
     max_id: int
 
+    def __post_init__(self) -> None:
+        self._by_key = {run.key: run for run in self.runs.values()}
+
     def by_key(self, key: str) -> RunLog | None:
-        found = [r for r in self.runs.values() if r.key == key]
-        return found[-1] if found else None
+        return self._by_key.get(key)
 
     def root(self, layer: str) -> RunLog | None:
         roots = [r for r in self.runs.values() if r.parent is None and r.layer == layer]
@@ -147,6 +151,7 @@ class Journal:
 
 def load(events: Iterable[Mapping[str, Any]]) -> Journal:
     runs: dict[str, RunLog] = {}
+    pending: dict[str, list[CommittedCandidate]] = defaultdict(list)
     max_id = 0
     for ev in events:
         t, rid = ev.get("type"), str(ev.get("run") or "")
@@ -168,9 +173,15 @@ def load(events: Iterable[Mapping[str, Any]]) -> Journal:
             continue
         if t == "run.resumed":
             log.finished = None
+        elif t == "step.started":
+            # A retry supersedes any records written before the previous crash.
+            pending[rid].clear()
+            log.checkpoints.pop(int(ev["step"]), None)
         elif t == "commit":
-            log.candidates.append(candidate_from_json(ev["candidate"]))
+            pending[rid].append(candidate_from_json(ev["candidate"]))
         elif t == "step.committed":
+            log.candidates.extend(pending.pop(rid, []))
+            log.outputs = decode(ev.get("outputs", {}))
             log.committed[int(ev["step"])] = bool(ev.get("stop", False))
         elif t == "eval.finished":
             (log.x if ev["role"] == "x" else log.y)[ev["candidate"]][ev["suite"]] = (
@@ -193,6 +204,15 @@ def load(events: Iterable[Mapping[str, Any]]) -> Journal:
                 log.usage[k] += float(v)
         elif t == "run.finished":
             log.finished = dict(ev)
+    # Parents always start before descendants. Roll up every real charge once,
+    # including children that will never be invoked again during replay.
+    for log in reversed(runs.values()):
+        for k, amount in log.usage.items():
+            log.subtree_usage[k] += amount
+        if log.parent is not None:
+            parent = runs[log.parent]
+            for k, amount in log.subtree_usage.items():
+                parent.subtree_usage[k] += amount
     return Journal(runs, max_id)
 
 

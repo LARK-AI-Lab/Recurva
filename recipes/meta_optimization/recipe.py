@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import math
 import random
 from pathlib import Path
 
@@ -61,18 +62,34 @@ class Accuracy:
         return EvaluationRecord(metrics={"accuracy": acc})
 
 
+def checked_x(ctx):
+    """Return X feedback by candidate ID, including a check on the final batch."""
+    views = {}
+    for view in ctx.views():
+        if view.failed:
+            raise RuntimeError(f"Missing X feedback for {view.candidate_id}, see eval.failed")
+        views[view.candidate_id] = view.payload
+    return views
+
+
 class InnerSearch(MethodBase):
     def __init__(self) -> None:
         self.step_size: float | None = None
 
+    def state(self):
+        return {"step_size": self.step_size}
+
+    def load_state(self, state):
+        self.step_size = state["step_size"]
+
     async def step(self, ctx):
         if self.step_size is None:
             self.step_size = float(ctx.params["initial_step"])
-        views = ctx.feedback.views()
-        cands = {c.id: c for c in ctx.candidates()}
+        views = checked_x(ctx)
         if views:
-            best = max(views, key=lambda v: v.payload["train"]["metrics"]["accuracy"])
-            center = float(ctx.read_json(cands[best.candidate_id].targets["policy"])["threshold"])
+            # max keeps the first tie in commit order, independent of evaluator latency.
+            best = max(ctx.candidates(), key=lambda c: views[c.id]["train"]["metrics"]["accuracy"])
+            center = float(ctx.read_json(best.targets["policy"])["threshold"])
             self.step_size *= float(ctx.params["decay"])
         else:
             center = float(ctx.read_json(ctx.targets.base("policy"))["threshold"])
@@ -80,6 +97,9 @@ class InnerSearch(MethodBase):
         if not views:
             proposals.insert(0, center)
         return Commit([Candidate({"policy": ctx.put_json({"threshold": t})}) for t in proposals])
+
+    async def finalize(self, ctx):
+        checked_x(ctx)
 
 
 def inner_layer() -> LayerDefinition:
@@ -102,10 +122,21 @@ def inner_layer() -> LayerDefinition:
 
 
 def delivered_y(child) -> float:
-    """Return the retained candidate's Y score, falling back to the baseline."""
-    oy = child["objective_y"]
-    chosen = child["retained"][0] if child["retained"] else next(iter(oy))
-    return float(oy[chosen])
+    """Only compare complete searches with a retained, scored threshold."""
+    if child["status"] != "completed":
+        raise RuntimeError(f"{child.run_id} {child['status']}: {child['error']}")
+    scores = child["objective_y"]
+    if not child["retained"] or any(v is None or not math.isfinite(v) for v in scores.values()):
+        raise RuntimeError(f"Incomplete Y scores for {child.run_id}")
+    return scores[child["retained"][0]]
+
+
+def retain_complete(scored, baseline):
+    """A missing validation task invalidates the strategy comparison."""
+    for item in scored:
+        if item.objective is None or not math.isfinite(item.objective):
+            raise RuntimeError(f"Incomplete outer Y for {item.candidate.id}, see eval.failed")
+    return retain_best(scored, baseline)
 
 
 class InnerProcessQuality:
@@ -115,18 +146,21 @@ class InnerProcessQuality:
     """
 
     def __init__(self, tasks: list[str]) -> None:
-        self.tasks = tasks
+        self.tasks = tuple(tasks)
 
     async def evaluate(self, cand, ctx):
         meta = ctx.read_json(cand.targets["meta"])
+        # The evaluator owns the task identity, even when a proposal has extra keys.
+        params = {key: meta[key] for key in ("initial_step", "decay")}
         children = await ctx.children.gather(
-            *(ctx.children.run("inner", params={"task": t, **meta}, label=t) for t in self.tasks)
+            *(ctx.children.run("inner", params={**params, "task": t}, label=t) for t in self.tasks)
         )
         per_task = {t: delivered_y(c) for t, c in zip(self.tasks, children, strict=True)}
-        # Track variation across tasks. Metrics from the Y evaluator stay sealed.
-        ctx.metric("inner/delivered_y_spread", max(per_task.values()) - min(per_task.values()))
         return EvaluationRecord(
-            metrics={"inner_delivered_y": sum(per_task.values()) / len(per_task)},
+            metrics={
+                "inner_delivered_y": sum(per_task.values()) / len(per_task),
+                "inner_delivered_y_spread": max(per_task.values()) - min(per_task.values()),
+            },
             cases=[{"task": t, "inner_delivered_y": v} for t, v in per_task.items()],
         )
 
@@ -141,15 +175,17 @@ class MetaSearch(MethodBase):
                 for i, (s, d) in enumerate(((5.0, 0.3), (5.0, 0.8), (20.0, 0.3), (20.0, 0.8)), 1)
             ]
         else:
-            cands = {c.id: c for c in ctx.candidates()}
+            views = checked_x(ctx)
             best = max(
-                ctx.feedback.views(),
-                key=lambda v: v.payload["train_tasks"]["metrics"]["inner_delivered_y"],
+                ctx.candidates(),
+                key=lambda c: views[c.id]["train_tasks"]["metrics"]["inner_delivered_y"],
             )
-            m = ctx.read_json(cands[best.candidate_id].targets["meta"])
+            m = ctx.read_json(best.targets["meta"])
+            # Halve the search radius on each refinement, even if the center ties.
+            radius = 0.5 ** (ctx.step - 2)
             grid = [
-                (role, m["initial_step"] * f, m["decay"])
-                for role, f in (("shrink", 0.7), ("grow", 1.4))
+                (role, m["initial_step"] * (1 + offset * radius), m["decay"])
+                for role, offset in (("shrink", -0.3), ("grow", 0.4))
             ]
         # Use stable roles (g1..g4, shrink, grow) and store values in metadata.
         return Commit(
@@ -163,8 +199,14 @@ class MetaSearch(MethodBase):
             ]
         )
 
+    async def finalize(self, ctx):
+        checked_x(ctx)
+
 
 def definitions() -> LayerDefinition:
+    tasks = TRAIN_TASKS + HELDOUT_TASKS
+    if not TRAIN_TASKS or not HELDOUT_TASKS or len(set(tasks)) != len(tasks):
+        raise ValueError("Training and held-out tasks must be nonempty, unique and disjoint")
     return LayerDefinition(
         name="meta",
         goal="Find search settings that make the inner improvement process deliver more.",
@@ -174,7 +216,7 @@ def definitions() -> LayerDefinition:
         y={"heldout_tasks": InnerProcessQuality(HELDOUT_TASKS)},  # Sealed from MetaSearch.
         objective_x=primary_metric("inner_delivered_y"),
         objective_y=primary_metric("inner_delivered_y"),
-        retention=retain_best,
+        retention=retain_complete,
         controls=Controls(max_steps=3, eval_concurrency=2),
         inner={
             "inner": InnerLayer(
@@ -199,6 +241,8 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
     result = asyncio.run(Experiment(args.out).run(definitions()))
+    if result.status not in ("completed", "stopped"):
+        raise SystemExit(f"{result.status}: {result.error or 'see events.jsonl'}")
     names = {c.id: f"s{c.step}:{c.name}" for c in result.candidates}  # names repeat across steps
     print("outer X (train tasks):", {names[k]: v for k, v in result.objective_x.items()})
     print("outer Y* (held-out tasks):", {names[k]: v for k, v in result.objective_y.items()})

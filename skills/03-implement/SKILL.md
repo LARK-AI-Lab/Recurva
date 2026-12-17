@@ -1,121 +1,47 @@
 ---
-name: rsi-implement
-description: Node 3 of the Recurva SOP. Implement the Method, the Evaluators and an optional Executor against the runtime protocols, keeping Y sealed from the Method.
+name: 03-implement
+description: Use when implementing Recurva Methods, Evaluators or shared Executors and auditing Y visibility.
 ---
 
 # Implement
 
-Three protocols. The runtime calls them; it does not constrain what they do
-inside.
+## Method
 
-```python
-class Method(Protocol):
-    async def step(self, ctx: StepContext) -> Commit | Abort: ...
+Follow [Writing a Method](../../docs/source_en/guides/methods.md) and the
+[context reference](../../docs/source_en/guides/api-reference.md).
+Use public operations such as `ctx.step`, `ctx.candidates()`, target and
+parameter reads, model calls and authorized child runs. Check every input's
+origin.
 
-class Evaluator(Protocol):
-    async def evaluate(self, candidate: CommittedCandidate, ctx: EvalContext) -> EvaluationRecord: ...
+- Handle `v.failed` and missing suites before reading a feedback payload.
+- Use `TreeValue` for initial file trees and `ctx.put_tree` for proposals.
+- Give candidates stable role names, keep values in metadata and mark at
+  most one main candidate per commit.
+- Implement `state()` and `load_state()` for mutable state that cannot be
+  reconstructed on resume. Publish results that depend on the last feedback
+  in `finalize(ctx)`.
 
-class Executor(Protocol):
-    async def execute(self, candidate: CommittedCandidate, ctx: EvalContext) -> Any: ...
-```
+## Evaluators and Executor
 
-Subclass `MethodBase` to get `initialize`, `finalize`, `state` and `load_state`
-for free; only `step` is required.
+Use the [shared execution example](../../docs/source_en/guides/evaluators.md).
+An Executor returns JSON-compatible data, optionally with nested `Snapshot`
+references. Each suite reads `await ctx.execution()` and discloses its own
+fields. Set `objective_y` for the sealed suites.
 
-## The Method
+Use `await ctx.chat(...)` on the event loop and `ctx.sync_model()` in worker
+threads. Report extra resources with a distinct dimension, for example
+`ctx.usage({"judge_calls": 1}, source="judge")` for an external judge.
+The runtime already charges `steps`, `evaluations` and `child_runs`.
 
-```python
-class Climb(MethodBase):
-    async def initialize(self, ctx: RunContext) -> None:
-        self.base = ctx.read_json(ctx.targets.base("x"))
+## Audit the boundary
 
-    async def step(self, ctx: StepContext) -> Commit:
-        views = ctx.feedback.views()                  # released X only, oldest first
-        x = views[-1].payload["calib"]["diagnostics"]["x"] + 1 if views else self.base
-        return Commit([Candidate({"x": ctx.put_json(x)}, name="up", main=True)])
-```
-
-What a Method may read, and nothing else:
-
-- `ctx.targets.base(name)` / `.all_base()` / `.names()` — the starting targets
-- `ctx.feedback.views()`, `.for_candidate(id)`, `await .wait([ids])`
-- `ctx.params`, `ctx.candidates()`, `ctx.step`, `ctx.remaining_budget()`
-- `ctx.children.run(name, targets=, params=, label=)` and `.gather(...)`
-- storage: `put_json`, `read_json`, `put_tree`, `read_tree`, `read_tree_text`,
-  `materialize`
-- models: `await ctx.chat(...)`, or `ctx.sync_model()` from a worker thread
-- bookkeeping: `ctx.log`, `ctx.metric`, `ctx.usage`, `ctx.heartbeat`,
-  `ctx.checkpoint.save(state)`
-
-Return `Commit(candidates, stop=False, summary={})`, or `Abort(reason,
-stop=False)` for a step that produced nothing.
-
-**Name your candidates by role, not by value.** `name="inv1"`, not
-`name="step_size=0.3"`. Names are the curve identity in TensorBoard, so they
-must be stable across steps; put the value in `metadata`. Mark one candidate
-`main=True` per commit to get a main curve.
-
-## The Evaluators
-
-```python
-class Score:
-    async def evaluate(self, cand, ctx: EvalContext) -> EvaluationRecord:
-        x = ctx.read_json(cand.targets["x"])
-        return EvaluationRecord(
-            metrics={"score": -abs(x - 5)},     # the metric vector; may be empty
-            cases=[...],                        # per-case results
-            diagnostics={"x": x},               # trajectories, rendered output, reasons
-            artifacts={},                       # snapshots
-        )
-```
-
-The same class usually serves as both X and Y over different data — that is how
-`single_layer_search` does it. The runtime, not the class, decides which role
-an instance plays; `ctx.role` is `"x"` or `"y"` and is never shown to the Method.
-
-An X record is projected through `feedback` before the Method sees it. A Y
-record is sealed whole.
-
-## The Executor
-
-Use one when a single expensive execution should feed both X and Y — an agent
-rollout that produces both a trajectory and a gradable artifact:
-
-```python
-layer = LayerDefinition(..., execute=Rollout(), x={...}, y={...})
-
-class Judge:
-    async def evaluate(self, cand, ctx):
-        result = await ctx.execution()      # the shared execution, stored sealed
-        return EvaluationRecord(metrics={"reward": grade(result)})
-```
-
-Each candidate executes once; both suites read the same result and disclose
-only their own part.
-
-## Keeping Y sealed
-
-The runtime does not enforce this. It gives the Method a context that has no
-path to Y, and that is all. You can still defeat it:
-
-- an Evaluator that writes a score into a file the Method later reads
-- an X suite whose `diagnostics` carry the grade, combined with `feedback_full`
-- a `Candidate.metadata` field populated from a Y record
-- a parent whose `observe` includes `"y"` passing it down into the child's params
-
-Before leaving this node, grep the Method for every read, and for each one say
-where that data came from. This is cheaper than discovering the leak in node 7.
-
-## Async, threads and usage
-
-`step`, `evaluate` and `execute` are coroutines on the event loop. For a
-synchronous agent loop in a worker thread, use `ctx.sync_model()`; it charges
-and budget-checks every call as it happens. Report non-model costs yourself
-with `ctx.usage({"evaluations": 1}, source="judge")`; inside a Y evaluator
-usage is sealed by default.
+Trace each read through feedback, artifact references, metadata, parameters
+and child permissions. Check for scores in shared files or globals and for
+score-dependent costs visible through `ctx.remaining_budget()`. A Y context
+cannot unseal usage.
 
 ## Gate
 
-The Method reads only `ctx.feedback.views()`, `ctx.targets` and `ctx.params`.
-Show the grep. Then run `make check` — ruff, ruff format, mypy and pytest in
-one command.
+Show that the Method has no path to its own Y. Hold X fixed and change Y
+in a deterministic test. The proposals must match. Run `make check` for
+repository code, or the standalone project's own checks.

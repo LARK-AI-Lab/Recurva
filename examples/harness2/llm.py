@@ -19,8 +19,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-DEFAULT_MODEL = "deepseek-v4.1-flash-1017"
-
 
 def load_dotenv(path: str | os.PathLike[str] = ".env") -> None:
     """Populate missing environment variables from a simple KEY=VALUE file."""
@@ -80,11 +78,18 @@ class LLMError(RuntimeError):
     pass
 
 
+def configured_model() -> str:
+    model = os.environ.get("H2_MODEL", "").strip()
+    if not model:
+        raise LLMError("Set H2_MODEL to a model supported by your endpoint")
+    return model
+
+
 @dataclass
 class ChatClient:
     base_url: str
     api_key: str
-    model: str = DEFAULT_MODEL
+    model: str
     timeout_s: float = 600.0
     max_attempts: int = 6
     total: Usage = field(default_factory=Usage)
@@ -95,9 +100,7 @@ class ChatClient:
         key = os.environ.get("LLM_API_KEY")
         if not base or not key:
             raise LLMError("LLM_BASE_URL / LLM_API_KEY are not set")
-        return cls(
-            base.rstrip("/"), key, model or os.environ.get("H2_MODEL", DEFAULT_MODEL), **kwargs
-        )
+        return cls(base.rstrip("/"), key, model or configured_model(), **kwargs)
 
     def chat(
         self,

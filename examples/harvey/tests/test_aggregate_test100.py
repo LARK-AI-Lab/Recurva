@@ -563,6 +563,7 @@ def test_cli_reports_fixed_task_weighted_pairing_and_both_intervals(comparison, 
     assert sum(line.startswith("| `") for line in markdown.splitlines()) == 100
     assert "describe associations with position" in markdown
     assert "95% area-cluster CI (pp)" in markdown
+    assert "Overall sensitivity to shared experience" in markdown
     assert "## Fixture telemetry" in markdown
     assert f"]({report.FOREST_PLOT})" in markdown
     assert len(svg.findall(".//svg:g[@class='area']", SVG_NS)) == 24
@@ -583,6 +584,7 @@ def test_missing_and_ungraded_preserve_the_fixed_denominator(comparison):
     assert data["grading_status"] == "incomplete"
     assert data["overall"]["n"] == 100
     assert data["overall"]["n_paired"] == 98
+    assert data["overall"]["area_cluster_ci95"] == {"macro_partial": None, "all_pass": None}
     assert data["overall"]["arms"]["base"]["ungraded"] == 1
     assert data["overall"]["arms"]["h2-rear-k1"]["missing"] == 1
     assert data["overall"]["arms"]["h2-rear-k1"]["known_task_failure"] == 1
@@ -686,7 +688,7 @@ def test_position_contrast_bootstraps_whole_areas_with_pooled_task_weights():
         ]
     first = report._summarize([rows[0] for rows in by_area.values()])
     later = report._summarize([row for rows in by_area.values() for row in rows[1:]])
-    contrast = report._position_contrast(by_area, first, later)
+    _, contrast = report._area_bootstrap(by_area, first, later)
     # Repeated draws of one area yield zero. Mixed draws yield 1/4 - 1/2.
     assert contrast["metrics"] == {
         metric: {"delta": -0.25, "ci95": [-0.25, 0.0]} for metric in ("macro_partial", "all_pass")
@@ -731,3 +733,26 @@ def test_forest_plot_places_paired_estimates_relative_to_zero_and_marks_missing(
     point_only = areas["Point only"]
     assert float(point_only.find("svg:circle", SVG_NS).attrib["cx"]) == zero
     assert point_only.find("svg:line", SVG_NS) is None
+
+
+def test_overall_area_sensitivity_preserves_task_weights(comparison):
+    _, order, entries, results = comparison
+    for row in results:
+        # Use the same paired shift within each area. The four largest areas gain.
+        area = int(row["cohort"].split("-")[1])
+        is_h2 = row["arm"] == "h2-rear-k1"
+        passed = int(is_h2 == (area < 15))
+        if row["status"] == "known_task_failure":
+            # This synthetic comparison needs all tasks delivered.
+            row["answer"] = {"fixture": True}
+            row["status"] = "graded"
+        row.update(n_criteria=5, n_passed=passed, partial=passed / 5, all_pass=False)
+    entries = [
+        {**entry, "answer": row["answer"]} for entry, row in zip(entries, results, strict=True)
+    ]
+    overall = report.summarize(order, entries, results)["overall"]
+    primary = overall["metrics"]["macro_partial"]
+    assert primary["delta"] == pytest.approx(0.056)
+    assert primary["ci95"] == [0.02, 0.092]
+    assert overall["area_cluster_ci95"]["macro_partial"] == [-0.024, 0.12233]
+    assert overall["area_cluster_ci95"]["all_pass"] == [0.0, 0.0]

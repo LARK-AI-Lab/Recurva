@@ -379,6 +379,8 @@ async def test_evaluate_repeats_rollouts_and_averages_per_task(tmp_path: Path, m
     assert rec.metrics["repeats"] == 2.0 and rec.metrics["graded"] == 4.0
     assert abs(rec.metrics["reward_mean"] - 0.3) < 1e-9  # mean of per-task means
     assert sorted(seen) == ["a/r0", "a/r1", "b/r0", "b/r1"]
+    assert result.candidates[0].name == "base:data-file-ops"
+    assert all(":" not in path.name for path in (tmp_path / "rollouts").iterdir())
     assert E._per_task(rec.cases) == {"a": 0.30000000000000004, "b": 0.30000000000000004} or all(
         abs(v - 0.3) < 1e-9 for v in E._per_task(rec.cases).values()
     )
@@ -403,6 +405,7 @@ def test_incomplete_evaluation_has_no_mean_or_success(tmp_path, monkeypatch, mis
     monkeypatch.setattr(evaluate, "cleanup_containers", lambda: None)
     monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
     monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("H2_MODEL", "fake")
     monkeypatch.setattr(splits, "load", lambda: {"by_category": {"doc-ops": {"test": ["t"]}}})
     monkeypatch.setattr(
         "sys.argv",
@@ -435,6 +438,7 @@ def test_eval_resume_checks_case_identity_not_just_count(tmp_path, monkeypatch):
     monkeypatch.setattr(evaluate, "cleanup_containers", lambda: None)
     monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
     monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("H2_MODEL", "fake")
     argv = ["evaluate", "--base-only", "--categories", "doc-ops", "--out", str(tmp_path)]
     original = [*argv, "--limit", "1", "--repeats", "2"]
     monkeypatch.setattr("sys.argv", original)
@@ -539,6 +543,7 @@ def test_evaluate_categories_limits_candidates_and_baselines(tmp_path, monkeypat
     monkeypatch.setattr(evaluate, "cleanup_containers", lambda: None)
     monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
     monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("H2_MODEL", "fake")
     monkeypatch.setattr(
         splits, "load", lambda: {"by_category": {e["category"]: {"test": ["t"]} for e in entries}}
     )
@@ -634,6 +639,7 @@ def test_run_preserves_ungraded_tasks_and_signals_incomplete(tmp_path, monkeypat
     monkeypatch.setattr(run, "cleanup_containers", lambda: None)
     monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
     monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("H2_MODEL", "fake")
     with pytest.raises(SystemExit) as exc:
         run.main(layers, argv=["--tasks", "t1,t2", "--out", str(tmp_path)])
     assert exc.value.code == 1
@@ -666,3 +672,29 @@ def test_baseline_does_not_average_partial_results(tmp_path, monkeypatch):
     report = json.loads((tmp_path / "report.json").read_text())
     assert report["mean_reward"] is None and report["graded"] == 1 and report["n"] == 2
     assert report["results"][1]["grade_status"] == "build_error"
+
+
+def test_model_must_be_explicit_or_configured(monkeypatch):
+    from examples.harness2.llm import ChatClient, LLMError
+
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.delenv("H2_MODEL", raising=False)
+    with pytest.raises(LLMError, match="H2_MODEL"):
+        ChatClient.from_env()
+    assert ChatClient.from_env(model="explicit").model == "explicit"
+    monkeypatch.setenv("H2_MODEL", "configured")
+    assert ChatClient.from_env().model == "configured"
+
+
+def test_eval_rejects_partially_matched_only(tmp_path, monkeypatch, capsys):
+    from examples.harness2 import evaluate
+
+    argv = ["evaluate", "--base-only", "--categories", "doc-ops", "--out", str(tmp_path)]
+    monkeypatch.setattr("sys.argv", [*argv, "--only", "typo,base:doc-ops"])
+    monkeypatch.setattr(
+        evaluate.OpenAIProvider, "from_env", lambda *a, **kw: pytest.fail("model setup")
+    )
+    with pytest.raises(SystemExit) as exc:
+        evaluate.main()
+    assert exc.value.code == 2 and "typo" in capsys.readouterr().err

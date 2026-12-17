@@ -25,6 +25,7 @@ class BudgetExceeded(Exception):
         super().__init__(f"run {run_id}: {dimension} {used:g} exceeds hard limit {limit:g}")
         self.run_id = run_id
         self.dimension = dimension
+        self.ancestors: tuple[BudgetExceeded, ...] = ()
 
 
 class Account:
@@ -67,6 +68,7 @@ class Account:
                 crossed.append(exc)
             node = node.parent
         if crossed:
+            crossed[0].ancestors = tuple(crossed[1:])
             raise crossed[0]
 
     def check(self) -> None:
@@ -81,11 +83,22 @@ class Account:
                 self._warned.add(dim)
                 self._warn(self.run_id, dim, used, limit.amount)
 
+    def has_hard_limit(self, dimension: str) -> bool:
+        """Check all budgets charged by this run, including its ancestors."""
+        node: Account | None = self
+        while node is not None:
+            limit = node.limits.get(dimension)
+            if limit is not None and limit.mode == "hard":
+                return True
+            node = node.parent
+        return False
+
     def remaining(self) -> dict[str, float]:
-        wall = time.monotonic() - self.started
+        now = time.monotonic()
         out: dict[str, float] = {}
         node: Account | None = self
         while node is not None:
+            wall = now - node.started
             for dim, limit in node.limits.items():
                 used = wall if dim == "wall_seconds" else node.subtree_usage.get(dim, 0.0)
                 left = limit.amount - used

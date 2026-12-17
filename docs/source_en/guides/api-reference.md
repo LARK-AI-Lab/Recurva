@@ -1,7 +1,8 @@
 # API reference
 
-Everything exported from `recurva`. Signatures here are taken from the
-installed package, not transcribed.
+This hand-written reference covers the public exports of `recurva`.
+`tests/test_docs.py` checks names, status values and selected constructor
+fields against the package.
 
 ```python
 from recurva import LayerDefinition, Experiment, Candidate, Commit  # etc.
@@ -31,10 +32,18 @@ starts.
 | `mutation_boundary` | `Mapping[str, Callable[[Snapshot, Snapshot], str \| None]]` | `{}` | per-target legality check; return a reason to reject |
 | `goal` | `str` | `""` | free-text note, recorded in the log |
 
-`validate()` raises `ValueError` for exactly four things: an empty `name`, a
-missing `method`, a `y` suite without `objective_y`, and `max_steps < 1`.
-Everything else that can go wrong is a silent default — see
-[Defining a layer](defining-a-layer.md).
+`validate()` checks the layer name, Method factory, required Y objective,
+positive step and concurrency limits, and budgets. It validates nested
+`InnerLayer` definitions recursively, rejecting cycles and unknown policy
+permissions. See [Defining a layer](defining-a-layer.md).
+
+## Snapshots and storage
+
+`Snapshot(kind, digest)` refers to immutable JSON or file-tree content in
+`Store(root)`. Use `TreeValue(files)` for initial tree targets with relative
+POSIX paths and text or byte contents. Plain mappings become JSON.
+`Experiment.store` exposes the same snapshot operations as the contexts
+below, plus `events()` for reading the event log.
 
 ## Controls
 
@@ -42,23 +51,26 @@ Everything else that can go wrong is a silent default — see
 |---|---|---|---|
 | `max_steps` | `int` | `1` | upper bound on steps |
 | `await_x` | `bool` | `True` | each step waits for the previous candidates' X |
-| `eval_concurrency` | `int` | `4` | concurrent evaluations within this layer |
+| `eval_concurrency` | `int` | `4` | concurrent (candidate, role) groups per run |
 | `stop_when` | `Callable[[Sequence[FeedbackView]], bool] \| None` | `None` | stop early; reads X views only |
 
 ## Budget and Limit
 
 ```python
-Budget({"cost_usd": Limit(50.0, "hard"), "model_calls": Limit(20_000, "observe")})
+Budget({"cost_usd": Limit(50.0, "hard"), "model_calls": Limit(20_000, "hard")})
 ```
 
 | | |
 |---|---|
-| `Limit.amount` | `float` |
+| `Limit.amount` | finite, non-negative `float` |
 | `Limit.mode` | `"hard"` (cancel that subtree), `"soft"` (warn), `"observe"` (record only); default `"hard"` |
 
 Dimensions: `input_tokens`, `output_tokens`, `model_calls`, `cost_usd`,
 `wall_seconds`, `evaluations`, `child_runs`, `steps`. See
 [Budgets and limits](budgets.md).
+
+A hard limit raises `BudgetExceeded` on a charge above the limit.
+The affected run ends with status `budget_exhausted`.
 
 ## NestingPolicy and InnerLayer
 
@@ -73,9 +85,22 @@ Dimensions: `input_tokens`, `output_tokens`, `model_calls`, `cost_usd`,
 
 `InnerLayer(definition: LayerDefinition, policy: NestingPolicy = NestingPolicy())`.
 
+A `ChildView` always has `run_id`, `layer` and a `fields` mapping. Use
+`child[key]` for a required field or `child.get(key, default)` for an optional one.
+
+| `observe` permission | Keys in `fields` |
+|---|---|
+| `status` | `status`, `error` |
+| `retained` | `retained`, `retained_targets` |
+| `x` | `x` (metrics only by candidate and suite), `objective_x` (by candidate ID) |
+| `y` | `y` (metrics only by candidate and suite), `objective_y` (by candidate ID) |
+| `steps` | `steps` |
+| `cost` | `cost` (including descendants) |
+| `outputs` | `outputs` |
+
 ## What a Method returns
 
-```python
+```text
 Commit(candidates: Sequence[Candidate], stop: bool = False, summary: Mapping = {})
 Abort(reason: str, stop: bool = False)        # a step that produced nothing
 ```
@@ -140,26 +165,31 @@ Shared by all three (`RunContext`, `StepContext`, `EvalContext`):
 `await .run(name, *, targets=None, params=None, label="")`, `await .gather(*calls)`),
 `checkpoint.save(state=None)` and `remaining_budget()`.
 
-**`EvalContext`** (given to an Evaluator) adds `candidate`, `role` (`"x"` or
-`"y"`, never shown to a Method), `suite`, `children`, and `await execution()`
-for the shared Executor result.
+**`EvalContext`** adds `candidate`, `role`, `suite` and `children`. Evaluators
+have role `"x"` or `"y"` and may call `await ctx.execution()`. The shared
+Executor has role `"exec"` and suite `"execute"`. It returns JSON-compatible
+data, which may include nested `Snapshot` references.
 
 ## Policy helpers
 
 ```python
-feedback_full(candidate, x)      # metrics, cases and diagnostics of every X suite
+feedback_full(candidate, x)      # metrics, cases, diagnostics and artifacts of every X suite
 feedback_metrics(candidate, x)   # per-suite metric vectors only
 primary_metric(name, suite=None) # -> Objective
-retain_best(scored, baseline)    # keep the single best Y if it beats the baseline
+retain_best(scored, baseline)    # highest comparable Y, runtime passes baseline=None
 retain_none(scored, baseline)    # retain nothing; Y is still computed and sealed
 ```
+
+`primary_metric` returns `None` for a missing suite or metric. Specify
+`suite` for multiple suites to avoid depending on record order.
+A non-null baseline supplied directly to `retain_best` requires a strict gain.
 
 `Scored` is `(candidate: CommittedCandidate, objective: float | None)`.
 A `FeedbackView` is `(candidate_id, step, payload, failed=False)`.
 
 ## Running
 
-```python
+```text
 Experiment(root: str | Path, *, models: Mapping[str, ModelProvider] | None = None)
 await Experiment(...).run(definition, *, params=None, resume=False) -> RunResult
 
@@ -182,19 +212,41 @@ run(definition, root, *, models=None, params=None, resume=False) -> RunResult  #
 | `outputs` | `Mapping[str, Any]` |
 | `error` | `str \| None` |
 
-`status` is one of `completed`, `stopped`, `cancelled`, `failed`.
-
-A child run comes back as a **`ChildView`** — `run_id`, `layer`, and `fields`,
-which holds only what the edge's `observe` granted.
+`RunStatus` is one of `completed`, `stopped`, `cancelled`, `failed`, `budget_exhausted`.
 
 ## Providers
 
-```python
+```text
 OpenAIProvider.from_env(model: str, *, prefix: str = "", **kwargs)
 FakeProvider(respond: Callable[[messages, kwargs], str | Mapping], name="fake")
-load_dotenv()
+load_dotenv(path=".env")
 ```
 
-`read_sse_stream(resp, *, idle_timeout_s=None)` and `set_read_timeout(resp,
+A `ModelProvider` has a `name` and `async chat(messages, **kwargs)`.
+It returns a `ChatResponse` with `message`, `usage`, `finish_reason`, `model`,
+`latency_s`, `attempts`, `retry_wait_s`, `failed_s` and `errors`. Use
+`SyncModel.chat` from worker threads. `load_dotenv` sets only unset variables.
+
+## OpenAIProvider
+
+`from_env` supplies the endpoint and key. Pass other options as keywords.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `model` | required | endpoint model ID |
+| `base_url` | required | API base URL |
+| `api_key` | required | credential |
+| `name` | `"openai"` | provider name |
+| `stream` | `True` | request a streaming response |
+| `first_byte_timeout_s` | `600.0` | wait for streaming to start |
+| `idle_timeout_s` | `180.0` | allowed silence during streaming |
+| `request_timeout_s` | `900.0` | timeout for a non-streaming request |
+| `max_attempts` | `6` | attempts including the first |
+| `max_backoff_s` | `60.0` | backoff cap before jitter |
+| `price` | `{}` | USD per million tokens. Set both `input_tokens` and `output_tokens` for a hard dollar budget |
+| `defaults` | `{}` | request options |
+| `max_concurrency` | `32` | simultaneous requests per provider |
+
+The `recurva.models` helpers `read_sse_stream(resp, *, idle_timeout_s=None)` and `set_read_timeout(resp,
 seconds)` are public so a custom provider can reuse the streaming logic. See
 [Models and providers](models.md).

@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
 import time
 from pathlib import Path
 from typing import Any
@@ -30,7 +29,7 @@ from . import harness as H
 from . import splits
 from . import workbuddy as wb
 from .agent import SHUTDOWN
-from .llm import endpoint_prefix, load_dotenv
+from .llm import LLMError, configured_model, endpoint_prefix, load_dotenv
 from .recipe import Config, Hooks, checked_plan, ctx_client, held_out_case
 from .recursion import cleanup_containers
 
@@ -100,7 +99,9 @@ class HeldOut:
         tree = ctx.read_tree_text(cand.targets["harness"])
 
         async def one(task_id: str, rep: int) -> dict[str, Any]:
-            run_dir = self.cfg.out / "rollouts" / cand.name / task_id
+            # The single commit gives each harness a stable index. Display names
+            # such as base:doc-ops are not portable directory names.
+            run_dir = self.cfg.out / "rollouts" / f"c{cand.index}" / task_id
             if self.repeats > 1:
                 run_dir = run_dir / f"r{rep}"
             case = await held_out_case(
@@ -201,14 +202,20 @@ def main() -> None:
         e["name"] = e["task"]
     entries += [{"name": f"base:{c}", "category": c, "harness": dict(H.SEED)} for c in categories]
     if args.only:
-        keep = set(args.only.split(","))
+        keep = {name.strip() for name in args.only.split(",")}
+        unknown = keep - {e["name"] for e in entries}
+        if unknown:
+            ap.error(f"unknown harnesses in --only: {', '.join(sorted(unknown))}")
         entries = [e for e in entries if e["name"] in keep]
     if not entries:
         ap.error("no harnesses selected; supply --runs or --base-only with --categories")
     if len({e["name"] for e in entries}) != len(entries):
         ap.error("duplicate harness names; evaluate different runs of the same task separately")
 
-    model_id = os.environ.get("H2_MODEL", "deepseek-v4.1-flash-1017")
+    try:
+        model_id = configured_model()
+    except LLMError as exc:
+        ap.error(str(exc))
     model = OpenAIProvider.from_env(
         model_id,
         # H2_ENDPOINT=backup uses BACKUP_LLM_BASE_URL / BACKUP_LLM_API_KEY from .env

@@ -19,9 +19,9 @@ summarises them so you know what you are entering.
 
 | # | Node | Gate |
 |---|---|---|
-| 1 | **Frame the algorithm** — what each layer optimizes, which recipe pattern, what X and Y are | You can say in one sentence each what X is, what Y is, who reads Y, and what claim the experiment will support |
+| 1 | **Frame the algorithm** — what each layer optimizes, which recipe pattern, what X and Y are | Name X, each declared Y and its consumer, and the supported claim. Mark layers without Y as unverified |
 | 2 | **Define the layer** — write the `LayerDefinition` | `validate()` passes, and you can justify every default you left in place |
-| 3 | **Implement** — Method, Evaluators, Executor | The Method reads only `ctx.feedback.views()`, `ctx.targets` and `ctx.params`. Show the grep |
+| 3 | **Implement** — Method, Evaluators, Executor | Trace all Method inputs to authorized sources. Confirm that changing only this layer's Y leaves deterministic proposals unchanged |
 | 4 | **Smoke run** — toy scale, `FakeProvider` | The run tree is the shape you intended, costs are attributed correctly, and a resume reuses finished work |
 | 5 | **Design the experiment** — splits, baseline, repeats | You have a **measured** number for the noise, and your repeat count is justified against it |
 | 6 | **Scale up** — budgets, concurrency, failure | A hard budget on every runaway dimension, and you have resumed the real run once deliberately |

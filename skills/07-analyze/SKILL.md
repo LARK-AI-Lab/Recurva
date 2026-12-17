@@ -1,6 +1,6 @@
 ---
-name: rsi-analyze
-description: Node 7 of the Recurva SOP. Turn the event log into intervals rather than point estimates, check whether the run's Y predicted anything, and write a claim the evidence supports.
+name: 07-analyze
+description: Use when estimating uncertainty or interpreting the results of a Recurva experiment.
 ---
 
 # Analyze
@@ -16,19 +16,40 @@ reproduces the report exactly.
 Start from the built-in views:
 
 ```bash
-.venv/bin/python -m recurva.report <exp> --csv metrics.csv --html report.html
-.venv/bin/python -m recurva.report <exp> --json        # machine-readable
-.venv/bin/python -m recurva.report <exp> --price input_tokens=0.3,output_tokens=1.2
+python -m recurva.report runs/tune --csv metrics.csv --html report.html
+python -m recurva.report runs/tune --json        # machine-readable
+python -m recurva.report runs/tune --price input_tokens=0.3,output_tokens=1.2
 ```
 
 The report is a developer view: sealed Y records are included and marked `*`.
+
+CSV contains metric points and JSON contains run summaries. For paired
+analysis read the underlying cases. For example, inspect the Office pilot
+from node 5 and preserve each repeat, including missing grades.
+
+```python
+import json
+from pathlib import Path
+
+path = Path("runs/office-pilot/val_summary.json")
+report = json.loads(path.read_text(encoding="utf-8"))
+for arm, row in report["harnesses"].items():
+    for task, scores in row["per_rep"].items():
+        for rep, score in enumerate(scores):
+            print(arm, row["category"], task, rep, score)
+```
+
+Check graded versus expected counts. Join missing observations to
+`eval.finished` → `record.cases` or `eval.failed` in the experiment log to
+record missingness reasons. Keep run identity when combining arms. Report
+coverage and the rule used to handle incomplete pairs.
 
 ## Estimate uncertainty
 
 Compare each candidate with the baseline on the same tasks. Average repeats
 within each task first. If you bootstrap the paired difference, resample
 each task together with its results from both arms. When tasks share a
-library, account for dependence within each stream.
+library, resample whole independent streams and preserve the planned weighting.
 
 Report the estimate, interval, number of independent units, and resampling
 method. If the interval includes zero, describe the range of effects the
@@ -60,4 +81,4 @@ useful thing the run produced, and it is the input to the next node 1.
 ## Gate
 
 Every headline number carries an interval; the claim is no stronger than the
-interval allows; the limitations are listed in order of evidential support.
+interval allows; list limitations by how much they affect interpretation.

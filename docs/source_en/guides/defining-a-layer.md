@@ -1,7 +1,8 @@
 # Defining a layer
 
 A `LayerDefinition` is the contract your Method and Evaluators have to satisfy.
-Write it before the implementation.
+Write it before the implementation. This template assumes the application
+supplies `MyMethod`, `Rollout` and `Grade`.
 
 ```python
 from recurva import Budget, Controls, LayerDefinition, Limit, primary_metric, retain_none
@@ -15,19 +16,22 @@ layer = LayerDefinition(
     objective_y=primary_metric("reward"),
     retention=retain_none,
     controls=Controls(max_steps=20, eval_concurrency=8),
-    budget=Budget({"cost_usd": Limit(50.0, "hard")}),
+    budget=Budget({"cost_usd": Limit(50.0), "model_calls": Limit(1000)}),
 )
 layer.validate()
 ```
 
-Every field is listed in the [API reference](api-reference.md). This page is
+For the dollar limit, supply [provider prices](models.md) and check the pilot's
+recorded costs. Every field is listed in the [API reference](api-reference.md). This page is
 about the ones that go wrong.
 
 ## What validate() actually checks
 
-Only four things: a non-empty `name`, a `method`, `objective_y` whenever `y` is
-non-empty, and `max_steps >= 1`. Everything else is a default that will be
-accepted silently.
+Use a non-empty, path-safe layer name, a Method factory, positive
+`max_steps` and `eval_concurrency`, and an `objective_y` whenever you declare
+Y. Validation follows each `InnerLayer` recursively and rejects cycles,
+invalid edge permissions and invalid limits. You still need to check that
+the defaults fit your design.
 
 ## The defaults that bite
 
@@ -35,10 +39,10 @@ accepted silently.
 |---|---|---|
 | `controls.max_steps` | `1` | A loop that runs once. Almost never what you want, and it fails silently — you get a result, just not a search. |
 | `retention` | `retain_best` | Keeps the best Y. If your algorithm does its own selection, this **overrides** it. Use `retain_none`. |
-| `feedback` | `feedback_full` | Hands the Method metrics, cases **and** diagnostics of every X suite. If your design is score-blind, an X suite carrying metrics will leak them straight through. |
-| `controls.await_x` | `True` | Each step waits for the previous candidates\' X. Set `False` only if your Method genuinely does not read feedback. |
+| `feedback` | `feedback_full` | Hands the Method metrics, cases, diagnostics and artifact references of every X suite. If your design is score-blind, an X suite carrying metrics will leak them straight through. |
+| `controls.await_x` | `True` | Each step waits for the previous candidates' X. Set `False` only if your Method genuinely does not read feedback. |
 | `controls.eval_concurrency` | `4` | Fine for toys. See [Budgets](budgets.md) for real runs. |
-| `NestingPolicy.observe` | `{"status", "retained", "cost"}` | **Y is not included.** A parent that needs a child\'s Y must ask for it explicitly. |
+| `NestingPolicy.observe` | `{"status", "retained", "cost"}` | **Y is not included.** A parent that needs a child's Y must ask for it explicitly. |
 
 Walk this table every time you write a definition. For each default you keep,
 be able to say why it is right for your algorithm.
@@ -48,24 +52,34 @@ be able to say why it is right for your algorithm.
 `targets` is what the layer optimizes. Plain values are snapshotted for you:
 
 ```python
-targets={"x": 0}                                      # JSON
-targets={"harness": {"system.md": "...", "skills/a.md": "..."}}   # a file tree
+from recurva import TreeValue
+
+targets = {
+    "x": 0,
+    "harness": TreeValue({"system.md": "...", "skills/a.md": "..."}),
+}
 ```
 
-Inside a Method, read the starting value with `ctx.targets.base("x")` and
-propose a new one with `ctx.put_json(...)` or `ctx.put_tree(...)`.
+Plain dictionaries become JSON. For file trees use `TreeValue` at declaration
+time and `ctx.put_tree(files)` for proposals. Read the starting files with
+`ctx.read_tree_text(ctx.targets.base("harness"))`.
 
-`mutation_boundary` lets you reject an illegal edit per target. The callable
-receives `(before, after)` and returns a reason string to reject, or `None` to
-allow:
+A `mutation_boundary` callback receives the base and proposed `Snapshot`
+references. Bind the experiment's store to inspect their contents.
 
 ```python
-def no_deletions(before, after):
-    missing = set(read(before)) - set(read(after))
-    return f"removed {sorted(missing)}" if missing else None
+def no_deletions(store):
+    def check(before, after):
+        if after.kind != "tree":
+            return "expected a file tree"
+        missing = set(store.read_tree(before)) - set(store.read_tree(after))
+        return f"removed {sorted(missing)}" if missing else None
 
-layer = LayerDefinition(..., mutation_boundary={"harness": no_deletions})
+    return check
 ```
+
+Pass `mutation_boundary={"harness": no_deletions(exp.store)}` when building
+the layer for `exp`. For a read-only target, simply compare the snapshots.
 
 ## Objectives
 
@@ -76,15 +90,17 @@ primary_metric("reward")                      # the only suite
 primary_metric("reward", suite="heldout")     # a named suite
 ```
 
-`objective_x` is optional. Set it only if you want an X curve or an X-based
-`stop_when`.
+The optional `objective_x` summarizes X for reporting at the end of the run.
+Expose any early stopping signal in the X feedback policy.
 
 ## Stopping
 
 ```python
 Controls(
     max_steps=20,
-    stop_when=lambda views: any(v.payload["trace"]["metrics"]["pass"] for v in views),
+    stop_when=lambda views: any(
+        v.payload["trace"]["metrics"].get("pass") for v in views if not v.failed
+    ),
 )
 ```
 
@@ -95,7 +111,7 @@ stop=True)`.
 ## Params
 
 `params` are run-scoped knobs, readable as `ctx.params`. They matter mostly for
-nesting: a parent may override a child\'s `params` (when the edge\'s `mutate`
+nesting: a parent may override a child's `params` (when the edge's `mutate`
 allows it), which is how [meta-optimization](../recipes/meta-optimization.md)
 passes a candidate hyper-parameter down.
 

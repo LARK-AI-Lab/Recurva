@@ -12,6 +12,10 @@ import textwrap
 import time
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="requires POSIX SIGTERM handlers")
+
 SCRIPT = textwrap.dedent(
     """
     import asyncio, sys, threading, time

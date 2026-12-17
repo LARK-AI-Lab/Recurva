@@ -5,7 +5,7 @@ once, and let the Method pick from **execution evidence alone**. Scores are
 computed at execution time but sealed from the Method.
 
 ```bash
-.venv/bin/python -m recipes.test_time_adaptation.recipe --out /tmp/tta
+python -m recipes.test_time_adaptation.recipe --out runs/tta
 ```
 
 This is the skeleton of the Harness² inner layer — per-task Propose–Probe–Compose.
@@ -17,8 +17,8 @@ This is the skeleton of the Harness² inner layer — per-task Propose–Probe�
 | **targets** | the artifact being adapted for this instance |
 | **X** | execution evidence — output, trajectory. **No scores** |
 | **Y** | the grade of the same instance, sealed |
-| **retention** | `retain_none` — the Method\'s own choice stands |
-| **Claim** | **this instance improved**. Nothing about generalization |
+| **retention** | `retain_none` — the Method's own choice stands |
+| **Claim** | performance on the current instance |
 
 Two features of the runtime carry this pattern:
 
@@ -46,8 +46,9 @@ generalization, evaluate on separate tasks that did not guide selection.
 - With a small budget there may be only one final candidate, which makes
   "selection" trivial. Check the arithmetic before building selection
   machinery you cannot exercise.
-- X carrying no metrics is correct here, not an omission. Resist adding a score
-  the Method would then optimize.
+- X records a `delivered` flag and supplies the output and trace. The Method
+  chooses by counting inversions in the output. Compare its choice with the
+  per-candidate grades printed by the recipe.
 
 ## Next
 

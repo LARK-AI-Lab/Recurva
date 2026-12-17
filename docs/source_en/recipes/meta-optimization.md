@@ -1,15 +1,16 @@
 # meta_optimization
 
 The outer layer optimizes **how the inner layer improves** — search
-hyper-parameters, the proposal strategy, the improver\'s prompt, the library.
+hyper-parameters, the proposal strategy, the improver's prompt, the library.
 Evaluating an outer candidate means **running a whole fresh inner improvement
 process** with it and seeing what the inner layer delivers.
 
-Both layers have their own X and Y, so the outer layer\'s improvement can itself
-be verified.
+Both layers have their own X and Y. The outer Y ranks strategies on
+validation tasks. To assess a general improvement, compare the winner and
+baseline on independent test tasks under matched budgets.
 
 ```bash
-.venv/bin/python -m recipes.meta_optimization.recipe --out /tmp/meta
+python -m recipes.meta_optimization.recipe --out runs/meta
 ```
 
 ## Reading the results
@@ -23,41 +24,40 @@ for the inner threshold search. Each score averages accuracy across tasks.
 | `s2:shrink` | 96% | 100% |
 
 The ranking reverses on held-out tasks. The search uses only `outer X` to
-propose new settings. At the end, `retain_best` uses `outer Y*` to keep
-`s2:shrink`.
+propose new settings. Step three halves the search radius. Its smaller
+setting also scores 100% on validation tasks. After checking coverage, `retain_complete` delegates to
+`retain_best`, which keeps the earlier `s2:shrink` on a tie.
 
 ## The shape
 
 | | |
 |---|---|
 | **outer targets** | the meta-artifact: hyper-parameters, prompts, strategy |
-| **outer X** | the inner layer\'s Y on **training** tasks, granted by the edge |
-| **outer Y** | the same candidate\'s inner effect on **held-out** tasks, sealed from the outer Method |
-| **inner** | a complete improvement run per outer candidate |
-| **retention** | outer `retain_best` |
-| **Claim** | **verified**: this is a better improvement process |
+| **outer X** | the inner layer's Y on **training** tasks, granted by the edge |
+| **outer Y** | the same candidate's inner effect on **held-out** tasks, sealed from the outer Method |
+| **inner** | a complete improvement run per outer candidate and task |
+| **retention** | `retain_complete` checks every outer Y before calling `retain_best` |
+| **Claim** | compare improvement processes on the validation tasks |
 
 ## The edge does the work
 
-The outer Evaluator reads the inner layer\'s sealed score, which requires
+The outer Evaluator reads the inner layer's sealed score, which requires
 granting it explicitly:
 
 ```python
-inner={"task": InnerLayer(
-    definition=task_layer,
-    policy=NestingPolicy(
-        observe=frozenset({"status", "retained", "cost", "y"}),   # "y" granted
-        mutate=frozenset({"params"}),                             # pass the candidate down
-    ),
-)}
+from recipes.meta_optimization.recipe import definitions
+
+edge = definitions().inner["inner"]
+assert "y" in edge.policy.observe
+assert "params" in edge.policy.mutate
 ```
 
 ```{important}
-Granting `"y"` on the edge does **not** give the outer layer a Y of its own. It
-gives its *Evaluator* a number to score outer candidates with — that is outer
-**X**. For the outer layer to claim a verified improvement it needs its own
-sealed Y: the same candidate\'s inner effect measured on held-out tasks, which
-the outer Method never sees.
+The edge grants access to child Y. The parent evaluates each strategy on
+training tasks for outer X and on separate validation tasks for outer Y.
+The evaluator sets the task ID and accepts only `initial_step` and `decay`
+from the strategy. Only training results reach the outer Method. Ties on X
+follow commit order at both layers.
 ```
 
 This distinction is the one people get wrong most often. See
@@ -67,22 +67,21 @@ This distinction is the one people get wrong most often. See
 
 When the thing you want to improve is the improver: tuning an RSI algorithm,
 comparing proposal strategies, searching over prompts for a self-improvement
-loop. It is the only pattern here that lets you say "this way of improving is
-better" with evidence.
+loop. Measure the selected strategy again on fresh tasks.
 
 ## What it costs
 
-Every outer candidate triggers a full inner run, so cost multiplies:
-`outer_candidates × outer_steps × inner_cost`. Budget the edge:
+Multiply the total number of outer candidates by the tasks per candidate
+and the average inner run cost. This recipe proposes 4 + 2 + 2 candidates.
+Each runs on four training and two validation tasks, giving 48 child runs.
+Each child evaluates seven thresholds on two suites. The outer layer also
+runs two suites per candidate, for `48 × 7 × 2 + 8 × 2 = 688` evaluations
+when all suites succeed.
 
-```python
-policy=NestingPolicy(..., budget=Budget({"evaluations": Limit(40, "hard")}))
-```
-
-The recipe declares exactly this. In a real experiment the dimension is usually
-`cost_usd`.
-
-A hard limit on an edge cancels only that child, not the experiment. See
+The edge budget `Budget({"evaluations": Limit(40, "hard")})` applies to
+each child separately. An incomplete or budget-exhausted search cannot
+supply a baseline score in place of a retained threshold. The comparison
+fails if any task is missing. Add a root budget for aggregate cost. See
 [Budgets](../guides/budgets.md).
 
 ## What to watch

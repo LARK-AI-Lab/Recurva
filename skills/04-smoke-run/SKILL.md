@@ -1,6 +1,6 @@
 ---
-name: rsi-smoke-run
-description: Node 4 of the Recurva SOP. Run the layer at toy scale with deterministic evaluators and a fake model, then verify the run tree, cost attribution, metrics and resume before spending anything.
+name: 04-smoke-run
+description: Use when testing a Recurva run offline or diagnosing its events, costs or resume behavior.
 ---
 
 # Smoke run
@@ -10,103 +10,54 @@ evaluators, `FakeProvider`, a handful of steps.
 
 ## Run it
 
+Use a fresh directory with your toy layer and register every model it uses.
+
 ```python
-from recurva import Experiment, FakeProvider
+from recurva import FakeProvider, run
 
-fake = FakeProvider(lambda messages, kwargs: "a canned reply")   # respond(messages, kwargs)
-exp = Experiment("/tmp/smoke", models={"default": fake})
-result = await exp.run(layer)
+fake = FakeProvider(lambda messages, kwargs: "a canned reply")
+result = run(layer, "runs/smoke", models={"default": fake})
+assert result.status in {"completed", "stopped"}
 ```
 
-Or synchronously: `run(layer, "/tmp/smoke", models={...})`.
-
-Give the experiment its own throwaway directory each time. Pointing it at one
-that already holds a run raises `ValueError: ... already holds runs; pass
-resume=True to continue them` — the runtime will not extend an event log it was
-not told to extend. Resume is a real behaviour you want to test on purpose,
-which you do below.
-
-## Read the run tree
+## Inspect the run tree and log
 
 ```bash
-.venv/bin/python -m recurva.report /tmp/smoke
+python -m recurva.report runs/smoke
 ```
 
-Check four things:
+Use [Observability](../../docs/source_en/guides/observability.md) for event
+inspection and optional TensorBoard export.
 
-**Shape.** One root per experiment, one child per intended inner call, each
-labelled as you expected. A child count that is double what you planned usually
-means an evaluation is being scheduled per suite rather than per candidate.
-
-**Objectives.** `X(best=… n=…)` and `Y*(best=… n=…)` — the `*` marks sealed,
-developer-view data. `n` is the number of evaluations; if it is zero, the suite
-never ran.
-
-**Retention.** `retained=[...]`. Empty with `retain_best` means no candidate
-beat the baseline — check that is what you meant, not a broken objective.
-
-**Cost attribution.** The `usage by source` block names every charge:
-`eval:x:<suite>`, `eval:y:<suite>` (sealed, marked `*`), `child:<layer>`,
-`step`. A charge under the wrong source is a sealing bug, not a reporting bug.
-
-Also look at `framework overhead` — a high fraction at toy scale is normal and
-means nothing; at real scale it means the store or ledger is the bottleneck.
-
-## Read the event log
-
-`events.jsonl` is the record; the report is only a rendering of it.
-
-```bash
-python3 -c "
-import json
-for e in map(json.loads, open('/tmp/smoke/events.jsonl')):
-    print(e['seq'], e['type'], e.get('run',''), e.get('candidate',''))
-" | head -40
-```
-
-Useful types: `run.started`, `step.started`, `step.committed`,
-`feedback.released`, `eval.failed`, `retention`, `child.reused`,
-`run.finished`. If the Method behaved oddly, read `feedback.released` to see
-exactly what it was given.
-
-## Check the curves
-
-```bash
-.venv/bin/python -m recurva.tensorboard /tmp/smoke
-.venv/bin/tensorboard --logdir /tmp/smoke/tensorboard
-```
-
-Tags are grouped `layer_L/…` with `layer_0` innermost. One curve per candidate
-name plus `main`. Unstable candidate names show up here as a fan of
-single-point curves — fix the names in node 3 rather than living with it.
+- Match child `run.started` events, labels and candidate names to the schedule.
+  A budget can block a start after the parent records its `child_runs` charge.
+- `n` counts candidates with numeric objectives. `X(-)` is normal without
+  `objective_x`. Check `eval:x:<suite>` and `eval:y:<suite>*` usage and match
+  `eval.started`, `eval.finished` and `eval.failed` by candidate, role and suite.
+- Inspect `feedback.released` for accidental score disclosures and check Y
+  coverage separately. A completed run can have missing evaluations.
+- For empty retention, check status, policy, Y configuration and comparable
+  scores. The default policy receives no baseline.
+- Verify each charge's source and sealing flag and reconcile subtree totals.
 
 ## Test resume
 
-This is the check people skip, and resume is the feature they most rely on
-later.
+Follow the [deterministic resume test](../../docs/source_en/guides/resume.md)
+using two fresh directories, separate from `runs/smoke`. Interrupt inside a
+known evaluator and assert `cancelled`, `interrupted` and then `run.resumed`.
+Recreate the same model registry, parameters and cleanup hooks. Compare
+candidate snapshots, objectives, outputs, work counts and costs with the
+uninterrupted control. Account for any extra charged attempts.
 
-```python
-exp = Experiment("/tmp/smoke")
-task = asyncio.create_task(exp.run(layer))
-await asyncio.sleep(0.2); exp.interrupt()
-await task                                      # status: cancelled (interrupted)
-
-result = await Experiment("/tmp/smoke").run(layer, resume=True)
-```
-
-Then confirm in the report that finished children were reused rather than
-re-run — look for `child.reused` in the log, and check `child_runs` did not
-grow. A resumed run that redoes work means your child keys are not stable,
-usually because a label embeds a timestamp or a random value.
-
-`tests/test_signal.py` does this end to end with a real SIGTERM if you want a
-template.
+Expect `child.reused` only when the same call is replayed. Check that completed
+steps keep their child charges even if the call never repeats. The repository's
+[resume tests](../../tests/test_resume.py) also cover nested runs.
 
 ## Failure paths
 
-Make an evaluator raise, once, deliberately. You should see `eval.failed`, the
-candidate missing that record, and the X view marked `failed` — not a dead run.
-A Method that assumes every view succeeded will crash here, which is the point.
+Force one X exception and confirm the Method handles a failed view. Then
+fail a Y suite and check for missing grades independently. A Y failure alone
+does not mark an X view failed.
 
 ## Gate
 

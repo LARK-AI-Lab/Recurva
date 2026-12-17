@@ -14,6 +14,7 @@ import argparse
 import csv
 import html
 import json
+import sys
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -49,23 +50,19 @@ class RunInfo:
     retry_wait_s: float = 0.0
     failed_s: float = 0.0  # time lost in failed attempts (hung or broken requests)
 
+    overhead: dict[str, float] = field(default_factory=dict)  # experiment totals on the root
+
     @property
     def duration(self) -> float | None:
         return None if self.finished is None else self.finished - self.started
 
 
-OVERHEAD: dict[str, Any] = {}
-
-
 def load(root: str | Path) -> tuple[dict[str, RunInfo], list[str]]:
-    OVERHEAD.clear()
     runs: dict[str, RunInfo] = {}
     roots: list[str] = []
     cand_step: dict[str, int] = {}
     for ev in Store(root).events():
         t, rid = ev["type"], str(ev.get("run") or "")
-        if t == "experiment.finished" and ev.get("overhead"):
-            OVERHEAD.update(ev["overhead"])
         if t == "run.started":
             info = RunInfo(
                 rid, ev["layer"], ev.get("parent"), ev.get("kind", ""), ev.get("label", ""), ev["t"]
@@ -81,8 +78,12 @@ def load(root: str | Path) -> tuple[dict[str, RunInfo], list[str]]:
             continue
         info = found
         info.last_t = ev["t"]
-        if t == "run.resumed":
+        if t == "experiment.finished":
+            info.overhead = ev.get("overhead", {})
+        elif t == "run.resumed":
             info.status, info.finished = "running", None
+            info.active.clear()
+            info.overhead.clear()
         elif t == "step.started":
             info.steps = max(info.steps, int(ev.get("step", 0)))
         elif t in ("eval.started", "execution.started"):
@@ -180,10 +181,11 @@ def tree_text(runs: dict[str, RunInfo], roots: list[str]) -> str:
         walk(root, "")
     lines.append("(* = sealed Y, developer view)")
     lines += cost_lines(runs) + latency_lines(runs)
-    if OVERHEAD:
+    overhead = runs[roots[0]].overhead if roots else {}
+    if overhead:
         lines.append(
             "framework overhead: {store_s}s store + {ledger_s}s ledger of {wall_s}s wall "
-            "({pct:.4f}%)".format(pct=100 * OVERHEAD.get("fraction", 0.0), **OVERHEAD)
+            "({pct:.4f}%)".format(pct=100 * overhead.get("fraction", 0.0), **overhead)
         )
     return "\n".join(lines)
 
@@ -301,10 +303,12 @@ def write_html(runs: dict[str, RunInfo], roots: list[str], path: Path) -> None:
     body = [f"<h2>Run tree</h2><pre>{html.escape(tree_text(runs, roots))}</pre>"]
     for r in runs.values():
         if r.points:
-            body.append(f"<h3>{html.escape(r.id)} ({html.escape(r.layer)}) — {r.status}</h3>")
+            body.append(
+                f"<h3>{html.escape(r.id)} ({html.escape(r.layer)}) — {html.escape(r.status)}</h3>"
+            )
             body.append(_svg(r.points))
     path.write_text(
-        "<!doctype html><meta charset='utf-8'><title>RSI experiment</title>"
+        "<!doctype html><meta charset='utf-8'><title>Recurva experiment</title>"
         "<body style='font-family:sans-serif'>" + "".join(body) + "</body>",
         encoding="utf-8",
     )
@@ -342,11 +346,12 @@ def main() -> None:
         if args.price:
             prices = {k: float(v) for k, v in (kv.split("=") for kv in args.price.split(","))}
             print("\n".join(cost_estimate(runs, prices)))
+    messages = sys.stderr if args.json else sys.stdout
     if args.csv:
-        print(f"wrote {write_csv(runs, args.csv)} points to {args.csv}")
+        print(f"wrote {write_csv(runs, args.csv)} points to {args.csv}", file=messages)
     if args.html:
         write_html(runs, roots, args.html)
-        print(f"wrote {args.html}")
+        print(f"wrote {args.html}", file=messages)
 
 
 if __name__ == "__main__":
