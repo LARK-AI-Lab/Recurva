@@ -5,8 +5,7 @@
 </p>
 
 <p align="center">
-  <!-- Add the arXiv URL when available. -->
-  <a><img src="https://img.shields.io/badge/arXiv-Technical%20Report-B31B1B" alt="Technical Report"></a>
+  <a href="https://arxiv.org/abs/2612.29132"><img src="https://img.shields.io/badge/arXiv-Technical%20Report-B31B1B" alt="Technical Report"></a>
   &nbsp;
   <a href="https://recurva.readthedocs.io/en/latest/"><img src="https://img.shields.io/badge/docs-Read%20the%20Docs-8A2BE2" alt="Documentation"></a>
 </p>
@@ -119,6 +118,14 @@ We thank the [Harness²](https://github.com/google-research/harness2) authors fo
 
 ## Citation
 
-```
-
+```bibtex
+@misc{xu2026recurvaexplicitrecursiveselfimprovement,
+  title={Recurva: Explicit Recursive Self-Improvement via Nested Loops},
+  author={Yilong Xu and Zilin Wang and Hangyu Ran and Shuangjie Fan and Zhuang Yu and Minrui Xu and Jiaqi Yuan and Haochen Tan and Zhong-Zhi Li and Chang Shu and Zihao Zhou and Xiao Liang and Shiyu Ni and Jingzhe Zhu and Shijie Zhang and Qingqing Sun and Yinhong Liu and Zhijiang Guo},
+  year={2026},
+  eprint={2612.29132},
+  archivePrefix={arXiv},
+  primaryClass={cs.CL},
+  url={https://arxiv.org/abs/2612.29132},
+}
 ```
