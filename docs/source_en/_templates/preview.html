@@ -1,0 +1,36 @@
+<article class="preview">
+  <div class="chart" aria-hidden="true">
+    <svg viewBox="0 0 400 255">
+      {% if post.chart == "ranking" %}
+        <text x="84" y="39">Training (X)</text>
+        <text x="316" y="39">Held-out (Y)</text>
+        {% for name, train, heldout, x in [('Grow', 99, 95, 138), ('Shrink', 96, 100, 235)] %}
+          {% set start = 69 + (100 - train) * 24 %}
+          {% set end = 69 + (100 - heldout) * 24 %}
+          <g {% if name == 'Grow' %}class="secondary"{% endif %}>
+            <path d="M84 {{ start }} L316 {{ end }} M{{ x-29 }} 226 h18"/>
+            <circle cx="84" cy="{{ start }}" r="5"/><circle cx="316" cy="{{ end }}" r="5"/>
+            <text x="51" y="{{ start+6 }}" class="value">{{ train }}%</text>
+            <text x="353" y="{{ end+6 }}" class="value">{{ heldout }}%</text>
+            <text x="{{ x }}" y="231" text-anchor="start">{{ name }}</text>
+          </g>
+        {% endfor %}
+      {% elif post.chart == "climb" %}
+        <path class="secondary" d="M56 180 L128 140 L200 100 L272 60 L344 100"/>
+        {% for score in [-3, -2, -1, 0, -1] %}
+          <g transform="translate({{ 56 + loop.index0 * 72 }},0)" {% if score %}class="secondary"{% endif %}>
+            <text y="{{ 40 - score * 40 }}" class="value">{{ score }}</text>
+            <circle cy="{{ 60 - score * 40 }}" r="6"/>
+            <text y="220">Step {{ loop.index }}</text>
+          </g>
+        {% endfor %}
+      {% endif %}
+    </svg>
+  </div>
+  <div>
+    <p class="label">{{ post.category|e }}</p>
+    <h2><a href="{{ pathto(post.page) }}">{{ post.title|e }}</a></h2>
+    <p>{{ post.summary|e }}</p>
+    <a class="text-link" href="{{ pathto(post.page) }}">Read article <i class="arrow" aria-hidden="true"></i></a>
+  </div>
+</article>

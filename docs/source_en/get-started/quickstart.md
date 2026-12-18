@@ -4,6 +4,17 @@ A complete experiment in thirty lines. It is deliberately trivial — a number
 climbing towards a target — so that nothing distracts from the shape every
 Recurva experiment has.
 
+## Before you start
+
+From the repository root with Python 3.12+ in a virtual environment, run:
+
+```bash
+python -m pip install -e .
+```
+
+No API key or dataset is needed. See [Installation](installation.md) for
+the full development setup.
+
 ## The whole thing
 
 ```python

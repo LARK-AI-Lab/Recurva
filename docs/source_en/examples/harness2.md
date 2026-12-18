@@ -47,6 +47,6 @@ Both variants accumulate lessons without an outer Y or strategy search.
 
 ## Running it
 
-See `examples/harness2/README.md` for setup, commands and results.
+See the [WorkBuddy setup and commands](https://github.com/LARK-AI-Lab/Recurva/blob/main/examples/harness2/README.md).
 The offline tests need no model endpoint or benchmark checkout. A live run
 requires Docker, WorkBuddy-Bench Office and a model with tool calling.

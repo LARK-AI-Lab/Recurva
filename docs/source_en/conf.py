@@ -16,16 +16,14 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 
-def _version() -> str:
-    """Read the single source of truth rather than repeating it here."""
-    with (REPO / "pyproject.toml").open("rb") as fh:
-        return str(tomllib.load(fh)["project"]["version"])
+with (REPO / "pyproject.toml").open("rb") as fh:
+    package = tomllib.load(fh)["project"]
 
 
 project = "Recurva"
 author = "Recurva authors"
 copyright = "2026, Recurva authors"  # noqa: A001
-version = release = _version()
+version = release = package["version"]
 
 extensions = [
     "myst_parser",
@@ -34,7 +32,7 @@ extensions = [
 ]
 
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
-root_doc = "index"
+root_doc = "docs"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 html_use_index = False
 
@@ -45,8 +43,16 @@ myst_heading_anchors = 3
 
 html_theme = "sphinx_rtd_theme"
 html_title = f"Recurva {version}"
-html_static_path: list[str] = []
+templates_path = ["_templates"]
+html_logo = "../../assets/Recurva-capital-color.png"
+html_favicon = "_static/recurva.svg"
+html_static_path = ["_static"]
+html_extra_path = ["../../assets/recurva-intro.mp4"]
+html_css_files = ["site.css", "docs.css"]
+html_additional_pages = {"index": "home.html", "blog/index": "blog.html"}
+html_context = {"repository": package["urls"]["Repository"], "license": package["license"]}
 html_theme_options = {
+    "sticky_navigation": False,
     "navigation_depth": 3,
     "collapse_navigation": True,
     "titles_only": False,
@@ -55,3 +61,20 @@ html_theme_options = {
 # Strip the prompt when copying a snippet, so shell and REPL blocks paste cleanly.
 copybutton_prompt_text = r">>> |\.\.\. |\$ "
 copybutton_prompt_is_regexp = True
+
+
+def _site_pages(app, pagename, templatename, context, doctree):
+    """Keep the journal independent of the documentation navigation tree."""
+    if pagename in html_additional_pages:
+        posts = [
+            {"page": page, "title": title.astext(), **app.env.metadata[page]}
+            for page, title in app.env.titles.items()
+            if page.startswith("blog/")
+        ]
+        context["posts"] = sorted(posts, key=lambda post: int(post["order"]), reverse=True)
+    elif pagename.startswith("blog/"):
+        return "post.html"
+
+
+def setup(app):
+    app.connect("html-page-context", _site_pages)

@@ -22,6 +22,7 @@ docs-deps:
 # the toctree fails the build instead of shipping a silent gap.
 docs:
 	LC_ALL=C PYTHONUTF8=1 $(PYTHON) -m sphinx -b html -W --keep-going $(DOCS_SRC) $(DOCS_OUT)
+	$(PYTHON) docs/check_links.py $(DOCS_OUT)
 	@echo "open $(DOCS_OUT)/index.html"
 docs-clean:
 	rm -rf $(DOCS_SRC)/_build

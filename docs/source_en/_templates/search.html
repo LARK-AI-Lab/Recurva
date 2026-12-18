@@ -1,0 +1,9 @@
+{% extends "!search.html" %}
+{% block body %}
+  <h1>Search documentation</h1>
+  <form class="doc-query" action="{{ pathto('search') }}" method="get" role="search">
+    <input type="search" name="q" placeholder="Search docs" aria-label="Search documentation" required>
+    <button type="submit" title="Search" aria-label="Search"></button>
+  </form>
+  {{ super() }}
+{% endblock %}
