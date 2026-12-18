@@ -11,13 +11,7 @@
   <a href="https://recurva.readthedocs.io/en/latest/"><img src="https://img.shields.io/badge/docs-Read%20the%20Docs-8A2BE2" alt="Documentation"></a>
 </p>
 
-<p align="center">
-  <a href="assets/recurva-intro.mp4">
-    <img src="assets/recurva-intro-poster.png" alt="Watch the Recurva Overview Video (Explicit Recursive Self-Improvement via Nested Loops)" width="760">
-  </a>
-  <br>
-  <sub>Watch the 2-minute overview video (<a href="assets/recurva-intro.mp4"><code>assets/recurva-intro.mp4</code></a> · 1080p with narration)</sub>
-</p>
+https://github.com/user-attachments/assets/42fab9e8-208b-4839-8806-620f9c81dcab
 
 <!-- ## News -->
 
