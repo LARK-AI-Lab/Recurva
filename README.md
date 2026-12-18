@@ -11,7 +11,7 @@
   <a href="https://recurva.readthedocs.io/en/latest/"><img src="https://img.shields.io/badge/docs-Read%20the%20Docs-8A2BE2" alt="Documentation"></a>
 </p>
 
-https://github.com/user-attachments/assets/42fab9e8-208b-4839-8806-620f9c81dcab
+https://github.com/user-attachments/assets/d0fa38d3-e721-459a-96c3-57bb17b5fd70
 
 <!-- ## News -->
 
