@@ -28,22 +28,21 @@ Open [the homepage](http://127.0.0.1:8000/), [blog](http://127.0.0.1:8000/blog/)
 or [docs](http://127.0.0.1:8000/docs.html). Run `make docs` after edits. It
 checks Sphinx warnings, local links and anchors. The runtime is not required.
 
-## Static preview build
+## GitHub Pages
 
-The public preview uses PNG diagrams instead of loading Mermaid in the browser.
-With Mermaid CLI 11.12.0 (`mmdc`) and Chrome available, build into a fresh
-output directory separate from the local preview:
+The [Pages workflow](../.github/workflows/pages.yml) builds the static site
+for pull requests that touch site inputs. Only pushes to `main` and manual
+runs on `main` publish it. A failed build or link check blocks deployment.
+The workflow uploads the generated files directly; it does not commit HTML
+back to the repository.
+
+To reproduce that build, install Mermaid CLI 11.12.0 (`mmdc`) with Chrome
+available, then run:
 
 ```sh
-.venv/bin/python -m sphinx -E -W --keep-going -b html \
-  -d dist/doctrees -D html_show_sourcelink=0 -D html_copy_source=0 \
-  -D mermaid_output_format=png -D mermaid_params=--scale,2,--backgroundColor,transparent \
-  docs/source_en dist/site
-.venv/bin/python docs/check_links.py dist/site
-cp LICENSE dist/site/LICENSE.txt
-touch dist/site/.nojekyll
+make docs-pages
 ```
 
-Only the contents of `dist/site/` belong at the root of `gh-pages`. Keep
-`.nojekyll` so Pages serves `_static/` and `_images/`. Building locally or
-passing CI does not by itself update the public site.
+This writes `docs/source_en/_build/pages/` with pre-rendered PNG diagrams.
+For this repository, select **GitHub Actions** under **Settings > Pages**
+and allow `main` to deploy to the `github-pages` environment.
