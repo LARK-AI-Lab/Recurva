@@ -5,10 +5,10 @@
 </p>
 
 <p align="center">
-  <!-- Add the arXiv URL to the first anchor and the Read the Docs URL to the second. -->
+  <!-- Add the arXiv URL when available. -->
   <a><img src="https://img.shields.io/badge/arXiv-Technical%20Report-B31B1B" alt="Technical Report"></a>
   &nbsp;
-  <a><img src="https://img.shields.io/badge/docs-Read%20the%20Docs-8A2BE2" alt="Documentation"></a>
+  <a href="https://recurva.readthedocs.io/en/latest/"><img src="https://img.shields.io/badge/docs-Read%20the%20Docs-8A2BE2" alt="Documentation"></a>
 </p>
 
 <!-- ## News -->
