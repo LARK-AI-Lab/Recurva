@@ -21,7 +21,7 @@ docs-deps:
 # -W turns any warning into an error, so a broken link or a page missing from
 # the toctree fails the build instead of shipping a silent gap.
 docs:
-	LC_ALL=C PYTHONUTF8=1 $(PYTHON) -m sphinx -b html -W --keep-going $(SPHINXOPTS) $(DOCS_SRC) $(DOCS_OUT)
+	LC_ALL=C PYTHONUTF8=1 $(PYTHON) -m sphinx -b html -t website -W --keep-going $(SPHINXOPTS) $(DOCS_SRC) $(DOCS_OUT)
 	$(PYTHON) docs/check_links.py $(DOCS_OUT)
 	@echo "open $(DOCS_OUT)/index.html"
 

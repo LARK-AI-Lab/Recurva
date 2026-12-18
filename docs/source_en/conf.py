@@ -32,7 +32,7 @@ extensions = [
 ]
 
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
-root_doc = "docs"
+root_doc = "index"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 html_use_index = False
 
@@ -43,16 +43,8 @@ myst_heading_anchors = 3
 
 html_theme = "sphinx_rtd_theme"
 html_title = f"Recurva {version}"
-templates_path = ["_templates"]
-html_logo = "../../assets/Recurva-capital-color.png"
-html_favicon = "_static/recurva.svg"
-html_static_path = ["_static"]
-html_extra_path = ["../../assets/recurva-intro.mp4"]
-html_css_files = ["site.css", "docs.css"]
-html_additional_pages = {"index": "home.html", "blog/index": "blog.html"}
-html_context = {"repository": package["urls"]["Repository"], "license": package["license"]}
+html_static_path: list[str] = []
 html_theme_options = {
-    "sticky_navigation": False,
     "navigation_depth": 3,
     "collapse_navigation": True,
     "titles_only": False,
@@ -61,6 +53,22 @@ html_theme_options = {
 # Strip the prompt when copying a snippet, so shell and REPL blocks paste cleanly.
 copybutton_prompt_text = r">>> |\.\.\. |\$ "
 copybutton_prompt_is_regexp = True
+
+# Only the website build opts into the project homepage, blog and custom theme.
+if tags.has("website"):  # noqa: F821 - Sphinx injects tags into conf.py.
+    root_doc = "docs"
+    exclude_patterns.append("index.rst")
+    templates_path = ["_templates"]
+    html_logo = "../../assets/Recurva-capital-color.png"
+    html_favicon = "_static/recurva.svg"
+    html_static_path = ["_static"]
+    html_extra_path = ["../../assets/recurva-intro.mp4"]
+    html_css_files = ["site.css", "docs.css"]
+    html_additional_pages = {"index": "home.html", "blog/index": "blog.html"}
+    html_context = {"repository": package["urls"]["Repository"], "license": package["license"]}
+    html_theme_options["sticky_navigation"] = False
+else:
+    exclude_patterns.extend(["docs.rst", "blog/**", "citation.md"])
 
 
 def _site_pages(app, pagename, templatename, context, doctree):
@@ -77,4 +85,5 @@ def _site_pages(app, pagename, templatename, context, doctree):
 
 
 def setup(app):
-    app.connect("html-page-context", _site_pages)
+    if app.tags.has("website"):
+        app.connect("html-page-context", _site_pages)

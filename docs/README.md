@@ -3,6 +3,10 @@
 The homepage, blog and documentation share one Sphinx build. Edit the source
 here, not the generated HTML on `gh-pages`.
 
+Only the website build uses the Sphinx tag `website`. It serves the guide at
+`docs.html`, the target of the README badge. A plain Sphinx build uses the
+original `index.rst` and documentation theme. Both read the same Markdown.
+
 | Change | Source |
 | --- | --- |
 | Homepage | [home.html](source_en/_templates/home.html) |
