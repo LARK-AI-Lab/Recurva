@@ -52,7 +52,12 @@ python -m http.server --bind 127.0.0.1 --directory docs/source_en/_build/html
 
 The build uses `-W`, so any broken cross-reference or page missing from the
 toctree is an error rather than a silent gap. Add new pages to the `toctree` in
-`docs/source_en/index.rst`.
+`docs/source_en/docs.rst`. The same build serves the site home at
+`index.html` and the blog at `blog/index.html`. For a new blog post, add a
+Markdown file in `blog/` with the front matter used by the existing posts.
+Posts are ordered by descending `order` and stay out of the docs sidebar.
+After the build, `docs/check_links.py` checks local links and anchors in the
+rendered site, including the Jinja templates. External URLs need a separate check.
 
 ```{important}
 Run every snippet you put in the docs before shipping it, and paste **real**

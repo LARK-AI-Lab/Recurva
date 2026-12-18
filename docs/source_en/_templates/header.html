@@ -1,0 +1,15 @@
+<header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="{{ pathto('index') }}" aria-label="Recurva home">
+      <img src="{{ logo_url }}" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="{{ pathto('index') }}" {% if section == 'home' %}aria-current="page"{% endif %}>Home</a>
+      <a href="{{ pathto('blog/index') }}" {% if section == 'blog' %}aria-current="page"{% endif %}>Blog</a>
+      <a href="{{ pathto('docs') }}" {% if section == 'docs' %}aria-current="page"{% endif %}>Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="{{ repository }}" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>

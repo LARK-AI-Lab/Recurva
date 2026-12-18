@@ -1,0 +1,8 @@
+{% extends 'site.html' %}
+{% block main %}
+<article class="post wrap">
+  <a class="text-link" href="{{ pathto('blog/index') }}"><i class="arrow back" aria-hidden="true"></i> Blog</a>
+  <p class="label">{{ meta.category|e }}</p>
+  {{ body }}
+</article>
+{% endblock %}

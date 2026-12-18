@@ -1,0 +1,70 @@
+{% extends "site.html" %}
+{% block title %}Recurva | Recursive self-improvement through nested loops{% endblock %}
+{% block main %}
+<section class="hero wrap" aria-labelledby="hero-title">
+  <div class="intro">
+    <h1 id="hero-title">Recurva</h1>
+    <p class="tagline">Recursive self-improvement<br>through <em>nested loops.</em></p>
+    <p class="summary">A Python framework for improving prompts, agent harnesses, and the methods that refine them.</p>
+    <div class="actions">
+      <a class="action primary" href="{{ pathto('get-started/quickstart') }}">Quick start <i class="arrow" aria-hidden="true"></i></a>
+      <a class="action" href="{{ pathto('docs') }}"><i class="book" aria-hidden="true"></i>Documentation</a>
+    </div>
+  </div>
+  <figure class="plate">
+    <canvas id="loops" width="1240" height="840" role="img" aria-label="Interwoven paths forming a sequence of nested loops"></canvas>
+    <figcaption><span><em>Fig. 1</em> &nbsp; Nested improvement loops</span>
+      <button id="motion" type="button" aria-label="Pause animation" title="Pause animation" hidden></button>
+    </figcaption>
+  </figure>
+</section>
+<section class="principles wrap" aria-label="Core concepts">
+  {% for key, label, text, page in [
+    ('layers', 'Nested layers', 'An outer loop tests a strategy by running an inner loop.', 'guides/nested-layers'),
+    ('sealed', 'Sealed evaluation', 'The method sees feedback X, while evaluation Y stays hidden.', 'get-started/core-concepts'),
+    ('trace', 'Observability', 'Trace candidates, scores, and costs across layers in one event log.', 'guides/observability')
+  ] %}
+  <a href="{{ pathto(page) }}">
+    <canvas class="sketch" data-sketch="{{ key }}" width="176" height="112" aria-hidden="true"></canvas>
+    <h2>{{ label }} <i class="arrow" aria-hidden="true"></i></h2>
+    <p>{{ text }}</p>
+  </a>
+  {% endfor %}
+</section>
+<section class="publication wrap">
+  <div>
+    <p class="label">Technical report</p>
+    <h2>Recurva: Explicit Recursive <span>Self-Improvement</span> via Nested Loops</h2>
+    <div class="paper-links">
+      <a class="text-link" href="https://arxiv.org/abs/2612.29132">Read on arXiv <i class="external" aria-hidden="true"></i></a>
+      <a class="text-link" href="{{ pathto('citation') }}">Cite Recurva <i class="arrow" aria-hidden="true"></i></a>
+    </div>
+  </div>
+  <video controls playsinline preload="none" aria-label="Recurva project overview"
+         poster="{{ pathto('_static/intro-poster.png', 1) }}"
+         src="{{ pathto('recurva-intro.mp4', 1) }}"></video>
+</section>
+<section class="reading wrap">
+  <div class="section-heading">
+    <h2>From the blog</h2>
+    <a class="text-link" href="{{ pathto('blog/index') }}">All posts <i class="arrow" aria-hidden="true"></i></a>
+  </div>
+  {% for post in posts[:1] %}{% include "preview.html" %}{% endfor %}
+</section>
+<section class="resources wrap" aria-labelledby="explore">
+  <div>
+    <h2 id="explore">Recipes &amp; examples</h2>
+    <p>Start with a local experiment, or connect a benchmark and model endpoint.</p>
+  </div>
+  <div>
+    {% for name, description, link in [
+      ('Algorithm recipes', 'Four deterministic experiments. No model or container required.', 'recipes/index'),
+      ('Harness² on WorkBuddy', 'Adapt an agent’s harness across office tasks with Docker.', 'examples/harness2'),
+      ('Harvey LAB', 'Compare two harnesses on legal tasks with Podman and external LAB data.', 'examples/harvey')
+    ] %}
+    <a href="{{ pathto(link) }}"><h3>{{ name }} <i class="arrow" aria-hidden="true"></i></h3><p>{{ description }}</p></a>
+    {% endfor %}
+  </div>
+</section>
+<script src="{{ pathto('_static/loops.js', 1) }}" defer></script>
+{% endblock %}

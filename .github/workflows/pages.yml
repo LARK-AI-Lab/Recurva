@@ -1,0 +1,68 @@
+name: Website
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &site-inputs
+      - "docs/**"
+      - "assets/**"
+      - "requirements/docs.txt"
+      - "pyproject.toml"
+      - "Makefile"
+      - "LICENSE"
+      - ".github/workflows/pages.yml"
+  push:
+    branches: [main]
+    paths: *site-inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install documentation and diagram tools
+        run: |
+          python3.12 -m venv .venv
+          make docs-deps
+          npm install --prefix "$RUNNER_TEMP/diagrams" --ignore-scripts --no-audit --no-fund \
+            @mermaid-js/mermaid-cli@11.12.0 mermaid@11.12.1
+          echo "$RUNNER_TEMP/diagrams/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Build site and check local links
+        run: |
+          export PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)"
+          make docs-pages
+
+      - name: Upload static site
+        if: github.ref == 'refs/heads/main' && github.repository == 'LARK-AI-Lab/Recurva'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: docs/source_en/_build/pages
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.repository == 'LARK-AI-Lab/Recurva'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Deploy GitHub Pages
+        id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

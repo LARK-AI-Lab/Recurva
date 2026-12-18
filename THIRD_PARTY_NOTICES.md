@@ -13,3 +13,10 @@ Copyright 2026 Google LLC
 
 The Harvey files identify [the upstream revision](https://github.com/google-research/harness2/tree/6868817518876de8fd170c6a8354daca273b6191)
 used for these portions. This notice covers the listed third-party material only.
+
+## Website assets
+
+The site serves Latin subsets of [Inter](docs/source_en/_static/fonts/inter-LICENSE.txt)
+and [Source Serif 4](docs/source_en/_static/fonts/source-serif-4-LICENSE.txt)
+from Fontsource under the SIL Open Font License, and
+[Lucide icons](docs/source_en/_static/icons/LICENSE) under the ISC license.

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ title|striptags|e }} | Recurva{% endblock %}</title>
+  <meta name="description" content="{% block description %}{{ meta.summary|e if meta else 'Recurva is a Python framework for recursive self-improvement through nested loops.' }}{% endblock %}">
+  <link rel="stylesheet" href="{{ pathto('_static/site.css', 1) }}">
+  <link rel="icon" href="{{ favicon_url }}">
+</head>
+<body class="editorial">
+  <a class="skip-link" href="#main">Skip to content</a>
+  {% set section = 'home' if pagename == 'index' else 'blog' %}
+  {% include 'header.html' %}
+  {# Sphinx extracts search result snippets using the explicit role. #}
+  <main id="main" role="main">{% block main %}{% endblock %}</main>
+  <footer class="colophon wrap">
+    <div><a href="{{ pathto('index') }}">Recurva</a> <span>v{{ version }}</span></div>
+    <nav aria-label="Resources">
+      <a href="{{ pathto('citation') }}">Citation</a>
+      <a href="https://recurva.readthedocs.io/en/latest/">Read the Docs <i class="external" aria-hidden="true"></i></a>
+    </nav>
+    <a href="{{ repository }}/blob/main/LICENSE">{{ license }} <i class="external" aria-hidden="true"></i></a>
+  </footer>
+</body>
+</html>

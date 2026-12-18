@@ -1,0 +1,29 @@
+{% extends "!layout.html" %}
+{% block extrabody %}
+  {% set section = "docs" %}
+  {% include "header.html" %}
+{% endblock %}
+{% block sidebartitle %}
+  <a class="docs-title" href="{{ pathto('docs') }}">Documentation <span>v{{ version }}</span></a>
+  {% include "searchbox.html" %}
+{% endblock %}
+{% block mobile_nav %}
+  <button type="button" aria-expanded="false" data-toggle="wy-nav-top"><i class="menu" aria-hidden="true"></i> Contents</button>
+  <a href="{{ pathto('search') }}"><i class="magnifier" aria-hidden="true"></i> Search</a>
+{% endblock %}
+{% block footer %}
+  <script>
+    const menu = document.querySelector(".wy-nav-top button");
+    const sidebar = document.querySelector(".wy-nav-side");
+    new MutationObserver(() => {
+      menu.setAttribute("aria-expanded", sidebar.classList.contains("shift"));
+      if (sidebar.classList.contains("shift")) sidebar.querySelector("a").focus();
+    }).observe(sidebar, {attributes: true, attributeFilter: ["class"]});
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && sidebar.classList.contains("shift")) {
+        menu.click();
+        menu.focus();
+      }
+    });
+  </script>
+{% endblock %}
