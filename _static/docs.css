@@ -1,0 +1,246 @@
+/* Keep the Read the Docs tree, search, tables and copy controls. */
+.wy-body-for-nav {
+  overflow: visible;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.65 var(--sans);
+  overflow-wrap: anywhere;
+}
+.wy-body-for-nav .masthead { position: sticky; top: 0; z-index: 210; }
+.wy-grid-for-nav {
+  --side: 282px;
+  position: static;
+  display: flex;
+  align-items: flex-start;
+  width: min(94%, 1360px);
+  margin: auto;
+  height: auto;
+}
+.wy-nav-side {
+  width: var(--side);
+  flex-shrink: 0;
+  /* RTD scrolls the active link into view. Keep that scroll inside the menu. */
+  position: fixed;
+  left: auto;
+  top: calc(var(--mast) + 1px);
+  background: transparent;
+  border-right: 1px solid var(--rule);
+  height: calc(100dvh - var(--mast) - 1px);
+  min-height: 0;
+  padding: 0;
+}
+.wy-side-scroll {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0 18px 0 0;
+  overflow: visible;
+}
+.wy-menu-vertical {
+  width: 100%;
+  overflow-y: auto;
+  padding: 0 5px 32px 0;
+  scrollbar-width: thin;
+  scrollbar-color: #cdcfd5 transparent;
+}
+.wy-side-nav-search { width: 100%; padding: 28px 0 0; background: transparent; margin-bottom: 16px; }
+.wy-side-nav-search .docs-title {
+  font: 600 22px var(--serif);
+  color: var(--ink);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 0 14px;
+  margin: 0;
+}
+.docs-title span { font: 450 13px var(--sans); color: var(--muted); }
+.wy-side-nav-search input[type="text"] {
+  border: 1px solid #c6c7cf;
+  border-radius: 5px;
+  background: #fff url(icons/search.svg) 12px center / 16px no-repeat;
+  padding: 11px 12px 11px 38px;
+  font: 14px var(--sans);
+  color: var(--ink);
+  box-shadow: none;
+}
+.wy-side-nav-search input:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+.wy-menu-vertical p.caption {
+  color: var(--blue);
+  font: 630 13px/1.35 var(--sans);
+  height: auto;
+  margin: 24px 0 8px;
+  padding: 0 10px;
+}
+.wy-menu-vertical p.caption:first-child { margin-top: 8px; }
+.wy-menu-vertical li a {
+  scroll-margin-top: 260px;
+  color: #424553;
+  font-size: 14px;
+  line-height: 1.46;
+  padding: 6px 10px;
+  border-radius: 5px;
+}
+.wy-menu-vertical li.current, .wy-menu-vertical li.current :is(a,li) {
+  background: transparent;
+  border: 0 !important;
+  color: #41445b;
+}
+.wy-menu-vertical li a:hover, .wy-menu-vertical li.current a:hover { background: #eeeff2; color: var(--blue); }
+.wy-menu-vertical li.current > a, .wy-menu-vertical li.current > a:visited {
+  background: #e8ebfa;
+  color: var(--blue);
+  font-weight: 580;
+}
+.wy-menu-vertical li.current button.toctree-expand { float: right; margin: 0; }
+.wy-menu-vertical li.toctree-l2 a { padding: 6px 12px 6px 22px; font-size: 13px; }
+.wy-menu-vertical li.toctree-l3 a { padding-left: 34px; }
+
+.wy-nav-content-wrap { flex: 1; min-width: 0; background: transparent; margin: 0 0 0 var(--side); }
+.wy-nav-content {
+  padding: 32px 6% 54px;
+  max-width: 940px;
+  background: transparent;
+  margin: 0;
+}
+.wy-breadcrumbs { font-size: 13px; color: var(--muted); }
+.wy-breadcrumbs + hr { margin: 17px 0 26px; }
+.rst-content a, .rst-content a:visited { color: var(--blue); }
+.rst-content a:hover { text-decoration: underline; }
+.rst-content :is(h1,h2,h3,h4,.toctree-wrapper p.caption) { font-family: var(--serif); color: var(--ink); font-weight: 550; }
+.rst-content h1 { font-size: 42px; line-height: 1.15; }
+.rst-content h2, .rst-content .toctree-wrapper p.caption { font-size: 29px; line-height: 1.25; margin: 34px 0 14px; }
+.rst-content h3 { font-size: 23px; }
+.rst-content [id] { scroll-margin-top: calc(var(--mast) + 22px); }
+.rst-content p, .rst-content .section li, .rst-content section li { line-height: 1.72; }
+.rst-content strong { font-weight: 630; }
+.rst-content :not(pre) > code.literal {
+  color: #283776;
+  padding: .1em .26em;
+  font-size: .89em;
+  border: 0;
+  background: #eeeff5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.rst-content div[class*="highlight-"] { border: 1px solid #dcdfe7; border-radius: 6px; }
+.rst-content div[class*="highlight-"] pre {
+  background: #f5f6fa;
+  font: 13.5px/1.64 "SFMono-Regular", Consolas, monospace;
+  padding: 18px;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+.rst-content div.highlight-bibtex pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rst-content .admonition { background: #eff2fa; border-left: 3px solid var(--blue); padding: 18px; }
+.rst-content .admonition p.admonition-title { color: var(--blue); background: none; padding: 0; margin: 0 0 6px; }
+.rst-content .warning { background: #fff4e3; border-color: #ad6027; }
+.rst-content .warning p.admonition-title { color: #8c4819; }
+.rst-content .wy-table-responsive { overflow: auto; }
+.rst-content .wy-table-responsive table td { white-space: normal; vertical-align: top; }
+.rst-content .wy-table-responsive table :is(th,td) { line-height: 1.55; min-width: 110px; }
+.rst-content .wy-table-responsive table code { overflow-wrap: normal; }
+.rst-content pre.mermaid { height: 305px; overflow: auto; margin: 0; }
+.rst-content pre.mermaid > svg { display: block; height: 100%; min-width: 1100px; }
+.rst-content .btn-neutral { border: 1px solid var(--rule); border-radius: 5px; box-shadow: none; }
+.rst-content footer { font-size: 13px; }
+.rst-content footer p { font-size: inherit; }
+.doc-query { display: flex; gap: 10px; }
+.doc-query input { flex: 1; min-width: 0; border-radius: 5px; font: 16px var(--sans); }
+.doc-query button {
+  flex: 0 0 46px;
+  height: 44px;
+  background: var(--blue);
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.doc-query button::before {
+  content: "";
+  display: block;
+  margin: auto;
+  width: 20px;
+  height: 20px;
+  background: white;
+  mask: url(icons/search.svg) center / contain no-repeat;
+}
+.rst-content .highlighted { background: #f7e893; }
+
+@media (min-width: 1050px) {
+  #recurva-documentation {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 35px;
+  }
+  #recurva-documentation > :not(.toctree-wrapper) { grid-column: 1 / -1; }
+  #recurva-documentation > .toctree-wrapper:nth-of-type(2) { grid-row: span 2; }
+  #recurva-documentation > .toctree-wrapper ul { margin-bottom: 0; }
+  #recurva-documentation > ul { margin-top: 26px; }
+}
+@media (max-width: 950px) {
+  .wy-grid-for-nav { --side: 235px; }
+  .wy-nav-content { padding-inline: 5%; }
+  .wy-side-scroll { padding-right: 12px; }
+  .rst-content h1 { font-size: 36px; }
+}
+@media (max-width: 768px) {
+  .wy-grid-for-nav { width: 100%; display: block; }
+  .wy-nav-content-wrap, .wy-nav-content-wrap.shift {
+    margin: 0;
+    position: static;
+    left: auto;
+    top: auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: visible;
+  }
+  .wy-nav-content { padding: 22px 5.5% 38px; }
+  .wy-nav-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--paper);
+    border-bottom: 1px solid var(--rule);
+    position: sticky;
+    top: var(--mast);
+    z-index: 205;
+    height: 50px;
+    padding: 0 5.5%;
+  }
+  .wy-nav-top button, .wy-nav-top a {
+    border: 0;
+    background: none;
+    color: var(--blue);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font: 540 14px var(--sans);
+    padding: 12px 0;
+    cursor: pointer;
+  }
+  .wy-nav-top i { padding: 0; width: 17px; height: 17px; }
+  .wy-nav-top button[aria-expanded=true] .menu { --symbol: url(icons/x.svg); }
+  .wy-nav-top::before, .wy-nav-top::after { display: none; }
+  .wy-nav-side { display: none; }
+  .wy-nav-side.shift {
+    display: block;
+    position: fixed;
+    top: calc(var(--mast) + 50px);
+    height: calc(100dvh - var(--mast) - 50px);
+    background: var(--paper);
+    left: 0;
+    z-index: 201;
+    border: 0;
+    width: 100%;
+  }
+  .wy-side-scroll { padding-inline: 5.5%; overscroll-behavior: contain; }
+  .wy-menu-vertical { overscroll-behavior: contain; }
+  .wy-menu-vertical li a { font-size: 16px; padding-block: 10px; }
+  .wy-side-nav-search input[type="text"] { font-size: 16px; }
+  .rst-content [id] { scroll-margin-top: calc(var(--mast) + 68px); }
+  .rst-content h1 { font-size: 34px; }
+  .rst-content h2 { font-size: 27px; }
+  .wy-breadcrumbs-aside { display: none; }
+  .rst-content div[class*="highlight-"] pre { padding: 13px; font-size: 13px; }
+}

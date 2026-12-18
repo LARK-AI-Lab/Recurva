@@ -1,0 +1,273 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recipes: choosing a pattern &mdash; Recurva 0.0.1</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/site.css?v=5096885d" />
+      <link rel="stylesheet" type="text/css" href="../_static/docs.css?v=6f2db8b9" />
+
+  
+    <link rel="shortcut icon" href="../_static/recurva.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5aa371e9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="single_layer_search" href="single-layer-search.html" />
+    <link rel="prev" title="API reference" href="../guides/api-reference.html" /> 
+</head>
+
+<body class="wy-body-for-nav">
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="../blog/index.html" >Blog</a>
+      <a href="../docs.html" aria-current="page">Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+  <a class="docs-title" href="../docs.html">Documentation <span>v0.0.1</span></a>
+  
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/core-concepts.html">Core concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guides/defining-a-layer.html">Defining a layer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/methods.html">Writing a Method</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/evaluators.html">Writing Evaluators and Executors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/feedback-and-retention.html">Feedback, objectives and retention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/budgets.html">Budgets and limits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/nested-layers.html">Nested layers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/models.html">Models and providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/resume.html">Interrupt and resume</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/observability.html">Observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/api-reference.html">API reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Recipes</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Recipes: choosing a pattern</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-four-patterns">The four patterns</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#how-to-choose">How to choose</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#composition">Composition</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#conventions">Conventions</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="single-layer-search.html">Single-layer search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="test-time-adaptation.html">Test-time adaptation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="accumulation.html">Accumulation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="meta-optimization.html">Meta-optimization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harness2.html">Harness² on WorkBuddy-Bench Office</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harvey.html">Harvey LAB</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../development/workflow.html">The development workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../citation.html">Cite Recurva</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+  <button type="button" aria-expanded="false" data-toggle="wy-nav-top"><i class="menu" aria-hidden="true"></i> Contents</button>
+  <a href="../search.html"><i class="magnifier" aria-hidden="true"></i> Search</a>
+
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../docs.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Recipes: choosing a pattern</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="recipes-choosing-a-pattern">
+<h1>Recipes: choosing a pattern<a class="headerlink" href="#recipes-choosing-a-pattern" title="Link to this heading"></a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">recipes/</span></code> in the repository holds <strong>benchmark-independent algorithm patterns</strong>.
+Each is a runnable minimal template using a deterministic toy task, so you can
+see the shape before committing to your own problem.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>recipes.single_layer_search.recipe<span class="w"> </span>--out<span class="w"> </span>runs/r1
+python<span class="w"> </span>-m<span class="w"> </span>recurva.report<span class="w"> </span>runs/r1
+</pre></div>
+</div>
+<p>Seconds each. No model, no docker.</p>
+<section id="the-four-patterns">
+<h2>The four patterns<a class="headerlink" href="#the-four-patterns" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Pattern</p></th>
+<th class="head"><p>Layers</p></th>
+<th class="head"><p>X</p></th>
+<th class="head"><p>Y</p></th>
+<th class="head"><p>Who consumes Y</p></th>
+<th class="head"><p>What the run measures</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><a class="reference internal" href="single-layer-search.html"><span class="std std-doc">single-layer search</span></a></p></td>
+<td><p>1</p></td>
+<td><p>scores and per-case feedback on training cases</p></td>
+<td><p>held-out cases</p></td>
+<td><p>you, and <code class="docutils literal notranslate"><span class="pre">retain_best</span></code></p></td>
+<td><p>Candidate ranking on validation cases</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="test-time-adaptation.html"><span class="std std-doc">test-time adaptation</span></a></p></td>
+<td><p>1</p></td>
+<td><p>execution evidence on the same instance, <strong>no scores</strong></p></td>
+<td><p>the same instance, sealed</p></td>
+<td><p>you, as an oracle; <code class="docutils literal notranslate"><span class="pre">retain_none</span></code></p></td>
+<td><p>Performance on this instance</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="accumulation.html"><span class="std std-doc">accumulation</span></a></p></td>
+<td><p>2</p></td>
+<td><p>outer: what the inner layer produced</p></td>
+<td><p>outer: none</p></td>
+<td><p>—</p></td>
+<td><p>Growth of an unverified library</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="meta-optimization.html"><span class="std std-doc">meta-optimization</span></a></p></td>
+<td><p>2</p></td>
+<td><p>outer: inner Y on <strong>training</strong> tasks, granted by the edge</p></td>
+<td><p>outer: inner effect on <strong>held-out</strong> tasks, sealed</p></td>
+<td><p>you, and outer <code class="docutils literal notranslate"><span class="pre">retain_complete</span></code></p></td>
+<td><p>Validation ranking of improvement strategies</p></td>
+</tr>
+</tbody>
+</table>
+<p>Whenever Y guides selection, compare the winner with its baseline on
+independent test tasks before claiming a general improvement.</p>
+</section>
+<section id="how-to-choose">
+<h2>How to choose<a class="headerlink" href="#how-to-choose" title="Link to this heading"></a></h2>
+<p><strong>Does your improvement need to generalize?</strong> If yes you need a held-out Y:
+single-layer search, or meta-optimization at the outer layer. If you only care
+that one instance ends up solved, test-time adaptation is enough — but say so
+in your write-up.</p>
+<p><strong>Is the outer layer optimizing, or accumulating?</strong> If it compares candidates
+and needs to show which is better, that is meta-optimization. If it only banks
+what the inner layer produced for later use, that is accumulation, and its
+result is unverified. Both are legitimate; the difference belongs in your claim,
+not in your code.</p>
+<p><strong>Can one execution produce both X and Y?</strong> An agent rollout usually yields a
+trajectory <em>and</em> a gradable artifact. Share it with
+<code class="docutils literal notranslate"><span class="pre">LayerDefinition(execute=...)</span></code> rather than running twice — test-time adaptation
+demonstrates this.</p>
+<p><strong>Should scores take part in selection?</strong> If your algorithm must judge without
+them — as Harness² does — set <code class="docutils literal notranslate"><span class="pre">retention=retain_none</span></code>. Y is still computed and
+sealed; it simply does not override the algorithm.</p>
+</section>
+<section id="composition">
+<h2>Composition<a class="headerlink" href="#composition" title="Link to this heading"></a></h2>
+<p>The <a class="reference internal" href="../examples/harness2.html"><span class="std std-doc">Office example</span></a> uses test-time adaptation
+inside accumulation. Its P2 variant also filters new entries using the
+child’s validation scores.</p>
+</section>
+<section id="conventions">
+<h2>Conventions<a class="headerlink" href="#conventions" title="Link to this heading"></a></h2>
+<p>Every recipe provides <code class="docutils literal notranslate"><span class="pre">definitions(...)</span> <span class="pre">-&gt;</span> <span class="pre">LayerDefinition</span></code> and a <code class="docutils literal notranslate"><span class="pre">main()</span></code> with
+an <code class="docutils literal notranslate"><span class="pre">--out</span></code> argument. The toy tasks are deterministic. Parts you would replace
+with a real task are marked <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Replace</span></code> in the source.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>See <code class="docutils literal notranslate"><span class="pre">recipes/README.md</span></code> for the complete guide to X and Y, including how to
+choose a pattern, interpret held-out scores, and inspect metrics in TensorBoard.</p>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../guides/api-reference.html" class="btn btn-neutral float-left" title="API reference" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="single-layer-search.html" class="btn btn-neutral float-right" title="single_layer_search" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Recurva authors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script>
+  <script>
+    const menu = document.querySelector(".wy-nav-top button");
+    const sidebar = document.querySelector(".wy-nav-side");
+    new MutationObserver(() => {
+      menu.setAttribute("aria-expanded", sidebar.classList.contains("shift"));
+      if (sidebar.classList.contains("shift")) sidebar.querySelector("a").focus();
+    }).observe(sidebar, {attributes: true, attributeFilter: ["class"]});
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && sidebar.classList.contains("shift")) {
+        menu.click();
+        menu.focus();
+      }
+    });
+  </script>
+
+
+</body>
+</html>

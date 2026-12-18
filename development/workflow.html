@@ -1,0 +1,256 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The development workflow &mdash; Recurva 0.0.1</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/site.css?v=5096885d" />
+      <link rel="stylesheet" type="text/css" href="../_static/docs.css?v=6f2db8b9" />
+
+  
+    <link rel="shortcut icon" href="../_static/recurva.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5aa371e9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Contributing" href="contributing.html" />
+    <link rel="prev" title="Harvey LAB" href="../examples/harvey.html" /> 
+</head>
+
+<body class="wy-body-for-nav">
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="../blog/index.html" >Blog</a>
+      <a href="../docs.html" aria-current="page">Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+  <a class="docs-title" href="../docs.html">Documentation <span>v0.0.1</span></a>
+  
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/core-concepts.html">Core concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guides/defining-a-layer.html">Defining a layer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/methods.html">Writing a Method</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/evaluators.html">Writing Evaluators and Executors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/feedback-and-retention.html">Feedback, objectives and retention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/budgets.html">Budgets and limits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/nested-layers.html">Nested layers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/models.html">Models and providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/resume.html">Interrupt and resume</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/observability.html">Observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/api-reference.html">API reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Recipes</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/index.html">Recipes: choosing a pattern</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/single-layer-search.html">Single-layer search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/test-time-adaptation.html">Test-time adaptation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/accumulation.html">Accumulation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/meta-optimization.html">Meta-optimization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harness2.html">Harness² on WorkBuddy-Bench Office</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harvey.html">Harvey LAB</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">The development workflow</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-seven-nodes">The seven nodes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#two-rules-that-outrank-the-rest">Two rules that outrank the rest</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#entering-at-the-right-node">Entering at the right node</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../citation.html">Cite Recurva</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+  <button type="button" aria-expanded="false" data-toggle="wy-nav-top"><i class="menu" aria-hidden="true"></i> Contents</button>
+  <a href="../search.html"><i class="magnifier" aria-hidden="true"></i> Search</a>
+
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../docs.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">The development workflow</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="the-development-workflow">
+<h1>The development workflow<a class="headerlink" href="#the-development-workflow" title="Link to this heading"></a></h1>
+<p>The repository ships its own procedure as agent-readable skills, in <code class="docutils literal notranslate"><span class="pre">skills/</span></code>.
+Seven nodes from framing an algorithm to reporting a defensible result, each
+with a <strong>gate</strong> that has to pass before the next.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># In Claude Code</span>
+/rsi-dev
+
+<span class="c1"># Any other agent</span>
+<span class="nb">read</span><span class="w"> </span>skills/SOP.md<span class="w"> </span>and<span class="w"> </span>walk<span class="w"> </span>me<span class="w"> </span>through<span class="w"> </span>it
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">skills/SOP.md</span></code> is the spine; each node is a <code class="docutils literal notranslate"><span class="pre">SKILL.md</span></code> beside it. This page
+summarises them so you know what you are entering.</p>
+<section id="the-seven-nodes">
+<h2>The seven nodes<a class="headerlink" href="#the-seven-nodes" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>#</p></th>
+<th class="head"><p>Node</p></th>
+<th class="head"><p>Gate</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p><strong>Frame the algorithm</strong> — what each layer optimizes, which recipe pattern, what X and Y are</p></td>
+<td><p>Name X, each declared Y and its consumer, and the supported claim. Mark layers without Y as unverified</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p><strong>Define the layer</strong> — write the <code class="docutils literal notranslate"><span class="pre">LayerDefinition</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">validate()</span></code> passes, and you can justify every default you left in place</p></td>
+</tr>
+<tr class="row-even"><td><p>3</p></td>
+<td><p><strong>Implement</strong> — Method, Evaluators, Executor</p></td>
+<td><p>Trace all Method inputs to authorized sources. Confirm that changing only this layer’s Y leaves deterministic proposals unchanged</p></td>
+</tr>
+<tr class="row-odd"><td><p>4</p></td>
+<td><p><strong>Smoke run</strong> — toy scale, <code class="docutils literal notranslate"><span class="pre">FakeProvider</span></code></p></td>
+<td><p>The run tree is the shape you intended, costs are attributed correctly, and a resume reuses finished work</p></td>
+</tr>
+<tr class="row-even"><td><p>5</p></td>
+<td><p><strong>Design the experiment</strong> — splits, baseline, repeats</p></td>
+<td><p>You have a <strong>measured</strong> number for the noise, and your repeat count is justified against it</p></td>
+</tr>
+<tr class="row-odd"><td><p>6</p></td>
+<td><p><strong>Scale up</strong> — budgets, concurrency, failure</p></td>
+<td><p>A hard budget on every runaway dimension, and you have resumed the real run once deliberately</p></td>
+</tr>
+<tr class="row-even"><td><p>7</p></td>
+<td><p><strong>Analyze</strong> — intervals, predictive validity</p></td>
+<td><p>Every headline number carries an interval, and the claim is no stronger than the interval allows</p></td>
+</tr>
+</tbody>
+</table>
+<p>Nodes 1–4 are the development loop; 5–7 are the experiment.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Run a short pilot before scaling up. Check how much repeated evaluations
+vary and choose the repeat count to match the effect you hope to detect.</p>
+</div>
+</section>
+<section id="two-rules-that-outrank-the-rest">
+<h2>Two rules that outrank the rest<a class="headerlink" href="#two-rules-that-outrank-the-rest" title="Link to this heading"></a></h2>
+<p><strong>X is what the Method sees; Y is sealed from it.</strong> Everything else follows.
+The runtime withholds the obvious paths and nothing more; leaks through
+diagnostics, metadata, shared files and an over-wide <code class="docutils literal notranslate"><span class="pre">observe</span></code> are yours to
+prevent.</p>
+<p><strong>The event log is the record.</strong> Generate reports from it. Never transcribe a
+number by hand.</p>
+</section>
+<section id="entering-at-the-right-node">
+<h2>Entering at the right node<a class="headerlink" href="#entering-at-the-right-node" title="Link to this heading"></a></h2>
+<p>Work out where you already are. Someone with working code does not need node 1;
+someone holding a finished run needs node 7. The skills say this to the agent
+too, so it should ask rather than start at the beginning.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../examples/harvey.html" class="btn btn-neutral float-left" title="Harvey LAB" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="contributing.html" class="btn btn-neutral float-right" title="Contributing" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Recurva authors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script>
+  <script>
+    const menu = document.querySelector(".wy-nav-top button");
+    const sidebar = document.querySelector(".wy-nav-side");
+    new MutationObserver(() => {
+      menu.setAttribute("aria-expanded", sidebar.classList.contains("shift"));
+      if (sidebar.classList.contains("shift")) sidebar.querySelector("a").focus();
+    }).observe(sidebar, {attributes: true, attributeFilter: ["class"]});
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && sidebar.classList.contains("shift")) {
+        menu.click();
+        menu.focus();
+      }
+    });
+  </script>
+
+
+</body>
+</html>

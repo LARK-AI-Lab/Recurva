@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>When the ranking reverses | Recurva</title>
+  <meta name="description" content="A threshold search favors a larger step on training tasks. The held-out tasks tell a different story.">
+  <link rel="stylesheet" href="../_static/site.css">
+  <link rel="icon" href="../_static/recurva.svg">
+</head>
+<body class="editorial">
+  <a class="skip-link" href="#main">Skip to content</a>
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="index.html" aria-current="page">Blog</a>
+      <a href="../docs.html" >Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+  
+  <main id="main" role="main">
+<article class="post wrap">
+  <a class="text-link" href="index.html"><i class="arrow back" aria-hidden="true"></i> Blog</a>
+  <p class="label">Meta-optimization</p>
+  <section class="tex2jax_ignore mathjax_ignore" id="when-the-ranking-reverses">
+<h1>When the ranking reverses<a class="headerlink" href="#when-the-ranking-reverses" title="Link to this heading"></a></h1>
+<p>Suppose we want to improve a search algorithm. We could start by asking a small
+question: should it take a larger first step, or a smaller one?</p>
+<p>In Recurva’s <a class="reference internal" href="../recipes/meta-optimization.html"><span class="std std-doc">meta-optimization recipe</span></a>, the
+inner loop searches for a classification threshold. The outer loop tries
+different settings for that search. Instead of scoring a setting directly,
+an evaluator runs a fresh inner search on each task.</p>
+<section id="two-settings-two-rankings">
+<h2>Two settings, two rankings<a class="headerlink" href="#two-settings-two-rankings" title="Link to this heading"></a></h2>
+<p>At step two, the outer loop tries increasing and decreasing the initial step
+size. These are the mean accuracies of the resulting searches in the
+deterministic example:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Setting</p></th>
+<th class="head text-right"><p>Training tasks (X)</p></th>
+<th class="head text-right"><p>Held-out tasks (Y)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">s2:grow</span></code></p></td>
+<td class="text-right"><p>99%</p></td>
+<td class="text-right"><p>95%</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">s2:shrink</span></code></p></td>
+<td class="text-right"><p>96%</p></td>
+<td class="text-right"><p>100%</p></td>
+</tr>
+</tbody>
+</table>
+<p>The larger step wins on the four training tasks. The smaller step wins on the
+two validation tasks. The outer method can use the first column to design its
+next proposals. The second column stays hidden from it.</p>
+<p>That separation also explains a small surprise in the final report. A later
+candidate, <code class="docutils literal notranslate"><span class="pre">s3:shrink</span></code>, reaches the same 100% on validation. The retention
+policy checks coverage, then breaks ties in commit order. The earlier
+<code class="docutils literal notranslate"><span class="pre">s2:shrink</span></code> survives.</p>
+</section>
+<section id="reproduce-the-comparison">
+<h2>Reproduce the comparison<a class="headerlink" href="#reproduce-the-comparison" title="Link to this heading"></a></h2>
+<p>After <a class="reference internal" href="../get-started/installation.html"><span class="std std-doc">installation</span></a>, run these commands
+from the repository root with a fresh output directory:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>recipes.meta_optimization.recipe<span class="w"> </span>--out<span class="w"> </span>runs/meta
+python<span class="w"> </span>-m<span class="w"> </span>recurva.report<span class="w"> </span>runs/meta
+</pre></div>
+</div>
+<p>Look for <code class="docutils literal notranslate"><span class="pre">outer</span> <span class="pre">X</span></code>, <code class="docutils literal notranslate"><span class="pre">outer</span> <span class="pre">Y*</span></code>, and the retained candidate. These numbers
+describe a toy problem. Validation helped choose the winner, so testing
+whether it actually generalizes requires new tasks and a matched budget.</p>
+<p><a class="reference internal" href="../guides/nested-layers.html"><span class="std std-doc">Explore nested layers</span></a> or
+<a class="reference external" href="https://github.com/LARK-AI-Lab/Recurva/blob/main/recipes/meta_optimization/recipe.py">read the recipe source</a>.</p>
+</section>
+</section>
+
+</article>
+</main>
+  <footer class="colophon wrap">
+    <div><a href="../index.html">Recurva</a> <span>v0.0.1</span></div>
+    <nav aria-label="Resources">
+      <a href="../citation.html">Citation</a>
+      <a href="https://recurva.readthedocs.io/en/latest/">Read the Docs <i class="external" aria-hidden="true"></i></a>
+    </nav>
+    <a href="https://github.com/LARK-AI-Lab/Recurva/blob/main/LICENSE">Apache-2.0 <i class="external" aria-hidden="true"></i></a>
+  </footer>
+</body>
+</html>

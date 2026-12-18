@@ -1,0 +1,256 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Harness² on WorkBuddy-Bench Office &mdash; Recurva 0.0.1</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/site.css?v=5096885d" />
+      <link rel="stylesheet" type="text/css" href="../_static/docs.css?v=6f2db8b9" />
+
+  
+    <link rel="shortcut icon" href="../_static/recurva.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5aa371e9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Harvey LAB" href="harvey.html" />
+    <link rel="prev" title="meta_optimization" href="../recipes/meta-optimization.html" /> 
+</head>
+
+<body class="wy-body-for-nav">
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="../blog/index.html" >Blog</a>
+      <a href="../docs.html" aria-current="page">Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+  <a class="docs-title" href="../docs.html">Documentation <span>v0.0.1</span></a>
+  
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/core-concepts.html">Core concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guides/defining-a-layer.html">Defining a layer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/methods.html">Writing a Method</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/evaluators.html">Writing Evaluators and Executors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/feedback-and-retention.html">Feedback, objectives and retention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/budgets.html">Budgets and limits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/nested-layers.html">Nested layers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/models.html">Models and providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/resume.html">Interrupt and resume</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/observability.html">Observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/api-reference.html">API reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Recipes</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/index.html">Recipes: choosing a pattern</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/single-layer-search.html">Single-layer search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/test-time-adaptation.html">Test-time adaptation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/accumulation.html">Accumulation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/meta-optimization.html">Meta-optimization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Harness² on WorkBuddy-Bench Office</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#what-harness2-optimizes">What Harness² optimizes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#how-it-maps-onto-recurva">How it maps onto Recurva</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#variants">Variants</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#running-it">Running it</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="harvey.html">Harvey LAB</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../development/workflow.html">The development workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../citation.html">Cite Recurva</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+  <button type="button" aria-expanded="false" data-toggle="wy-nav-top"><i class="menu" aria-hidden="true"></i> Contents</button>
+  <a href="../search.html"><i class="magnifier" aria-hidden="true"></i> Search</a>
+
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../docs.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Harness² on WorkBuddy-Bench Office</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="harness2-on-workbuddy-bench-office">
+<span id="harness²-on-workbuddy-bench-office"></span><h1>Harness² on WorkBuddy-Bench Office<a class="headerlink" href="#harness2-on-workbuddy-bench-office" title="Link to this heading"></a></h1>
+<p>This example runs <strong>Harness²</strong> on WorkBuddy-Bench Office with Docker and a
+tool-calling model.</p>
+<section id="what-harness2-optimizes">
+<span id="what-harness²-optimizes"></span><h2>What Harness² optimizes<a class="headerlink" href="#what-harness2-optimizes" title="Link to this heading"></a></h2>
+<p>The <strong>harness</strong> around an agent — system prompt, tool guidance, skills, scripts
+— never the model weights. Two levels of recursion:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Level</p></th>
+<th class="head"><p>What it does</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>inner</strong> (task-level)</p></td>
+<td><p>on one task: run a base, propose improvements from two complementary angles, compose them into a new harness, reflect into one transferable lesson</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>outer</strong> (domain-level)</p></td>
+<td><p>process tasks in order; carry each accepted lesson and its harness forward in the domain library</p></td>
+</tr>
+</tbody>
+</table>
+<p>The two proposers are deliberately complementary: one changes <em>how the agent
+works</em> (procedure, tool use, final checks), the other changes <em>what a
+practitioner knows</em> (what a deliverable should look like, which sources are
+authoritative). They read identical evidence.</p>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>The inner method never sees benchmark scores. It proposes, composes, selects
+and reflects using trajectories and deliverables. Only P2 uses validation
+scores in the outer layer.</p>
+</div>
+</section>
+<section id="how-it-maps-onto-recurva">
+<h2>How it maps onto Recurva<a class="headerlink" href="#how-it-maps-onto-recurva" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Harness²</p></th>
+<th class="head"><p>Here</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>outer, domain stream</p></td>
+<td><p>a layer whose <code class="docutils literal notranslate"><span class="pre">targets</span></code> is the library; Method <code class="docutils literal notranslate"><span class="pre">DomainStream</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>inner, per task</p></td>
+<td><p>a three-stage method with <code class="docutils literal notranslate"><span class="pre">retain_none</span></code>; the method selects its own candidate</p></td>
+</tr>
+<tr class="row-even"><td><p>outer→inner call</p></td>
+<td><p>a <code class="docutils literal notranslate"><span class="pre">trusted-evaluation</span></code> child run</p></td>
+</tr>
+<tr class="row-odd"><td><p>what the outer layer may see</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">NestingPolicy(observe={&quot;status&quot;,</span> <span class="pre">&quot;outputs&quot;,</span> <span class="pre">&quot;cost&quot;})</span></code> — <strong>not</strong> <code class="docutils literal notranslate"><span class="pre">&quot;y&quot;</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>The default policy keeps scores hidden from the outer layer. This example
+combines <a class="reference internal" href="../recipes/test-time-adaptation.html"><span class="std std-doc">test-time adaptation</span></a> with
+<a class="reference internal" href="../recipes/accumulation.html"><span class="std std-doc">accumulation</span></a>.</p>
+</section>
+<section id="variants">
+<h2>Variants<a class="headerlink" href="#variants" title="Link to this heading"></a></h2>
+<p>The two variants share the same implementation and task splits. P1 adds a
+sealed validation suite. P2 also allows the outer evaluator to read the
+child’s Y metrics. It admits a lesson only when the adopted harness and all
+baselines have complete validation scores and it beats the best baseline.
+Both variants accumulate lessons without an outer Y or strategy search.</p>
+</section>
+<section id="running-it">
+<h2>Running it<a class="headerlink" href="#running-it" title="Link to this heading"></a></h2>
+<p>See the <a class="reference external" href="https://github.com/LARK-AI-Lab/Recurva/blob/main/examples/harness2/README.md">WorkBuddy setup and commands</a>.
+The offline tests need no model endpoint or benchmark checkout. A live run
+requires Docker, WorkBuddy-Bench Office and a model with tool calling.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../recipes/meta-optimization.html" class="btn btn-neutral float-left" title="meta_optimization" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="harvey.html" class="btn btn-neutral float-right" title="Harvey LAB" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Recurva authors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script>
+  <script>
+    const menu = document.querySelector(".wy-nav-top button");
+    const sidebar = document.querySelector(".wy-nav-side");
+    new MutationObserver(() => {
+      menu.setAttribute("aria-expanded", sidebar.classList.contains("shift"));
+      if (sidebar.classList.contains("shift")) sidebar.querySelector("a").focus();
+    }).observe(sidebar, {attributes: true, attributeFilter: ["class"]});
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && sidebar.classList.contains("shift")) {
+        menu.click();
+        menu.focus();
+      }
+    });
+  </script>
+
+
+</body>
+</html>

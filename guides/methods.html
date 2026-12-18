@@ -1,0 +1,288 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Writing a Method &mdash; Recurva 0.0.1</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/site.css?v=5096885d" />
+      <link rel="stylesheet" type="text/css" href="../_static/docs.css?v=6f2db8b9" />
+
+  
+    <link rel="shortcut icon" href="../_static/recurva.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5aa371e9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Writing Evaluators and Executors" href="evaluators.html" />
+    <link rel="prev" title="Defining a layer" href="defining-a-layer.html" /> 
+</head>
+
+<body class="wy-body-for-nav">
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="../blog/index.html" >Blog</a>
+      <a href="../docs.html" aria-current="page">Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+  <a class="docs-title" href="../docs.html">Documentation <span>v0.0.1</span></a>
+  
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/core-concepts.html">Core concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="defining-a-layer.html">Defining a layer</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Writing a Method</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#what-a-method-may-read">What a Method may read</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#feedback-views">Feedback views</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#naming-candidates">Naming candidates</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#stopping-aborting-state">Stopping, aborting, state</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#keeping-y-out">Keeping Y out</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#next">Next</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="evaluators.html">Writing Evaluators and Executors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="feedback-and-retention.html">Feedback, objectives and retention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="budgets.html">Budgets and limits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="nested-layers.html">Nested layers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="models.html">Models and providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="resume.html">Interrupt and resume</a></li>
+<li class="toctree-l1"><a class="reference internal" href="observability.html">Observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="api-reference.html">API reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Recipes</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/index.html">Recipes: choosing a pattern</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/single-layer-search.html">Single-layer search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/test-time-adaptation.html">Test-time adaptation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/accumulation.html">Accumulation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/meta-optimization.html">Meta-optimization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harness2.html">Harness² on WorkBuddy-Bench Office</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harvey.html">Harvey LAB</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../development/workflow.html">The development workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../citation.html">Cite Recurva</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+  <button type="button" aria-expanded="false" data-toggle="wy-nav-top"><i class="menu" aria-hidden="true"></i> Contents</button>
+  <a href="../search.html"><i class="magnifier" aria-hidden="true"></i> Search</a>
+
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../docs.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Writing a Method</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="writing-a-method">
+<h1>Writing a Method<a class="headerlink" href="#writing-a-method" title="Link to this heading"></a></h1>
+<p>Your algorithm. The runtime calls it; what happens inside is yours.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">Method</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">:</span> <span class="n">StepContext</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Commit</span> <span class="o">|</span> <span class="n">Abort</span><span class="p">:</span> <span class="o">...</span>
+</pre></div>
+</div>
+<p>Subclass <code class="docutils literal notranslate"><span class="pre">MethodBase</span></code> to get <code class="docutils literal notranslate"><span class="pre">initialize</span></code>, <code class="docutils literal notranslate"><span class="pre">finalize</span></code>, <code class="docutils literal notranslate"><span class="pre">state</span></code> and <code class="docutils literal notranslate"><span class="pre">load_state</span></code>
+for free. Only <code class="docutils literal notranslate"><span class="pre">step</span></code> is required.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">recurva</span><span class="w"> </span><span class="kn">import</span> <span class="n">Candidate</span><span class="p">,</span> <span class="n">Commit</span><span class="p">,</span> <span class="n">MethodBase</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Climb</span><span class="p">(</span><span class="n">MethodBase</span><span class="p">):</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">initialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">base</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">read_json</span><span class="p">(</span><span class="n">ctx</span><span class="o">.</span><span class="n">targets</span><span class="o">.</span><span class="n">base</span><span class="p">(</span><span class="s2">"x"</span><span class="p">))</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Commit</span><span class="p">:</span>
+        <span class="n">views</span> <span class="o">=</span> <span class="p">[</span><span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">ctx</span><span class="o">.</span><span class="n">feedback</span><span class="o">.</span><span class="n">views</span><span class="p">()</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">v</span><span class="o">.</span><span class="n">failed</span><span class="p">]</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">views</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">payload</span><span class="p">[</span><span class="s2">"calib"</span><span class="p">][</span><span class="s2">"diagnostics"</span><span class="p">][</span><span class="s2">"x"</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">views</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">base</span>
+        <span class="k">return</span> <span class="n">Commit</span><span class="p">([</span><span class="n">Candidate</span><span class="p">({</span><span class="s2">"x"</span><span class="p">:</span> <span class="n">ctx</span><span class="o">.</span><span class="n">put_json</span><span class="p">(</span><span class="n">x</span><span class="p">)},</span> <span class="n">name</span><span class="o">=</span><span class="s2">"up"</span><span class="p">,</span> <span class="n">main</span><span class="o">=</span><span class="kc">True</span><span class="p">)])</span>
+</pre></div>
+</div>
+<section id="what-a-method-may-read">
+<h2>What a Method may read<a class="headerlink" href="#what-a-method-may-read" title="Link to this heading"></a></h2>
+<p>Use the public context for inputs, including the following operations.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">ctx.targets.base(name)</span></code>, <code class="docutils literal notranslate"><span class="pre">.all_base()</span></code>, <code class="docutils literal notranslate"><span class="pre">.names()</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ctx.feedback.views()</span></code>, <code class="docutils literal notranslate"><span class="pre">.for_candidate(id)</span></code>, <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">.wait([ids])</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ctx.params</span></code>, <code class="docutils literal notranslate"><span class="pre">ctx.outputs</span></code>, <code class="docutils literal notranslate"><span class="pre">ctx.candidates()</span></code>, <code class="docutils literal notranslate"><span class="pre">ctx.step</span></code>, <code class="docutils literal notranslate"><span class="pre">ctx.remaining_budget()</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ctx.children.run(...)</span></code> / <code class="docutils literal notranslate"><span class="pre">.gather(...)</span></code> — see <a class="reference internal" href="nested-layers.html"><span class="std std-doc">Nested layers</span></a></p></li>
+<li><p>storage: <code class="docutils literal notranslate"><span class="pre">put_json</span></code>, <code class="docutils literal notranslate"><span class="pre">read_json</span></code>, <code class="docutils literal notranslate"><span class="pre">put_tree</span></code>, <code class="docutils literal notranslate"><span class="pre">read_tree</span></code>, <code class="docutils literal notranslate"><span class="pre">read_tree_text</span></code>,
+<code class="docutils literal notranslate"><span class="pre">materialize</span></code></p></li>
+<li><p>models: <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">ctx.chat(...)</span></code>, <code class="docutils literal notranslate"><span class="pre">ctx.sync_model()</span></code></p></li>
+<li><p>bookkeeping: <code class="docutils literal notranslate"><span class="pre">ctx.log</span></code>, <code class="docutils literal notranslate"><span class="pre">ctx.metric</span></code>, <code class="docutils literal notranslate"><span class="pre">ctx.usage</span></code>, <code class="docutils literal notranslate"><span class="pre">ctx.heartbeat</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ctx.checkpoint.save(state)</span></code></p></li>
+</ul>
+<p>The context withholds this layer’s Y records. Budget balances include sealed
+usage. Avoid conditioning proposals on balances that reveal score-dependent
+costs. Check the provenance of every artifact, parameter and child output.</p>
+</section>
+<section id="feedback-views">
+<h2>Feedback views<a class="headerlink" href="#feedback-views" title="Link to this heading"></a></h2>
+<p>A view is one candidate’s X, after the feedback policy projected it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">ctx</span><span class="o">.</span><span class="n">feedback</span><span class="o">.</span><span class="n">views</span><span class="p">():</span>
+    <span class="n">v</span><span class="o">.</span><span class="n">candidate_id</span>     <span class="c1"># which candidate</span>
+    <span class="n">v</span><span class="o">.</span><span class="n">step</span>             <span class="c1"># which step it came from</span>
+    <span class="n">v</span><span class="o">.</span><span class="n">payload</span>          <span class="c1"># the projection — shape depends on the feedback policy</span>
+    <span class="n">v</span><span class="o">.</span><span class="n">failed</span>           <span class="c1"># True if that evaluation raised</span>
+</pre></div>
+</div>
+<p><strong>Always handle <code class="docutils literal notranslate"><span class="pre">failed</span></code>.</strong> An evaluator that raises still produces a view, and
+a Method that assumes success will crash the run.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">await_x=True</span></code> (the default) the views for step <em>n−1</em> are there when step
+<em>n</em> starts. To await specific candidates explicitly, use
+<code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">ctx.feedback.wait([cand_id,</span> <span class="pre">...])</span></code>.</p>
+</section>
+<section id="naming-candidates">
+<h2>Naming candidates<a class="headerlink" href="#naming-candidates" title="Link to this heading"></a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">Commit</span><span class="p">([</span>
+    <span class="n">Candidate</span><span class="p">({</span><span class="s2">"p"</span><span class="p">:</span> <span class="n">a</span><span class="p">},</span> <span class="n">name</span><span class="o">=</span><span class="s2">"invariant"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"temp"</span><span class="p">:</span> <span class="mf">0.2</span><span class="p">}),</span>
+    <span class="n">Candidate</span><span class="p">({</span><span class="s2">"p"</span><span class="p">:</span> <span class="n">b</span><span class="p">},</span> <span class="n">name</span><span class="o">=</span><span class="s2">"domain"</span><span class="p">,</span> <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"temp"</span><span class="p">:</span> <span class="mf">0.9</span><span class="p">},</span> <span class="n">main</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+<span class="p">])</span>
+</pre></div>
+</div>
+<p>Names are the <strong>curve identity</strong> in TensorBoard, so they must be stable across
+steps. Use a role name, not a value: <code class="docutils literal notranslate"><span class="pre">name=&quot;invariant&quot;</span></code>, never
+<code class="docutils literal notranslate"><span class="pre">name=&quot;temp=0.2&quot;</span></code> — put the value in <code class="docutils literal notranslate"><span class="pre">metadata</span></code>. Unnamed candidates default to
+their position, <code class="docutils literal notranslate"><span class="pre">c0</span></code>, <code class="docutils literal notranslate"><span class="pre">c1</span></code>, ….</p>
+<p>At most one candidate per commit may be <code class="docutils literal notranslate"><span class="pre">main=True</span></code>; its metrics are written a
+second time under <code class="docutils literal notranslate"><span class="pre">main</span></code>, giving you one headline curve. A single-candidate
+commit is <code class="docutils literal notranslate"><span class="pre">main</span></code> automatically.</p>
+</section>
+<section id="stopping-aborting-state">
+<h2>Stopping, aborting, state<a class="headerlink" href="#stopping-aborting-state" title="Link to this heading"></a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">return</span> <span class="n">Commit</span><span class="p">(</span><span class="n">cands</span><span class="p">,</span> <span class="n">stop</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>              <span class="c1"># this commit, then stop</span>
+<span class="k">return</span> <span class="n">Abort</span><span class="p">(</span><span class="s2">"no proposal survived validation"</span><span class="p">,</span> <span class="n">stop</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>   <span class="c1"># produced nothing</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">state()</span></code> and <code class="docutils literal notranslate"><span class="pre">load_state()</span></code> let the runtime carry your Method across a resume.
+If your Method holds anything it cannot recompute from the log, implement them:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">state</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>            <span class="k">return</span> <span class="p">{</span><span class="s2">"temperature"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">}</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">load_state</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">s</span><span class="p">):</span>    <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">=</span> <span class="n">s</span><span class="p">[</span><span class="s2">"temperature"</span><span class="p">]</span>
+</pre></div>
+</div>
+</section>
+<section id="keeping-y-out">
+<h2>Keeping Y out<a class="headerlink" href="#keeping-y-out" title="Link to this heading"></a></h2>
+<p>The runtime hands you a context with no route to Y. It cannot stop you from
+building one. The leaks we have actually seen:</p>
+<ul class="simple">
+<li><p>an X suite whose <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code> carry the grade, combined with <code class="docutils literal notranslate"><span class="pre">feedback_full</span></code></p></li>
+<li><p>an evaluator writing a score to a file the Method later reads</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Candidate.metadata</span></code> populated from a Y record</p></li>
+<li><p>a parent with <code class="docutils literal notranslate"><span class="pre">observe={&quot;y&quot;}</span></code> passing the child’s score down through <code class="docutils literal notranslate"><span class="pre">params</span></code></p></li>
+</ul>
+<p>Before you call a Method finished, grep it for every read and say where that
+data came from. This is far cheaper than discovering the leak after the run.</p>
+</section>
+<section id="next">
+<h2>Next<a class="headerlink" href="#next" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="evaluators.html"><span class="std std-doc">Writing Evaluators</span></a></p></li>
+<li><p><a class="reference internal" href="feedback-and-retention.html"><span class="std std-doc">Feedback, objectives and retention</span></a></p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="defining-a-layer.html" class="btn btn-neutral float-left" title="Defining a layer" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="evaluators.html" class="btn btn-neutral float-right" title="Writing Evaluators and Executors" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Recurva authors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script>
+  <script>
+    const menu = document.querySelector(".wy-nav-top button");
+    const sidebar = document.querySelector(".wy-nav-side");
+    new MutationObserver(() => {
+      menu.setAttribute("aria-expanded", sidebar.classList.contains("shift"));
+      if (sidebar.classList.contains("shift")) sidebar.querySelector("a").focus();
+    }).observe(sidebar, {attributes: true, attributeFilter: ["class"]});
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && sidebar.classList.contains("shift")) {
+        menu.click();
+        menu.focus();
+      }
+    });
+  </script>
+
+
+</body>
+</html>

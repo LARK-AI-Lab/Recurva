@@ -1,0 +1,262 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Installation &mdash; Recurva 0.0.1</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/site.css?v=5096885d" />
+      <link rel="stylesheet" type="text/css" href="../_static/docs.css?v=6f2db8b9" />
+
+  
+    <link rel="shortcut icon" href="../_static/recurva.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5aa371e9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Quick start" href="quickstart.html" />
+    <link rel="prev" title="Recurva documentation" href="../docs.html" /> 
+</head>
+
+<body class="wy-body-for-nav">
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="../blog/index.html" >Blog</a>
+      <a href="../docs.html" aria-current="page">Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+  <a class="docs-title" href="../docs.html">Documentation <span>v0.0.1</span></a>
+  
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Installation</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#from-a-clone">From a clone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#optional-extras">Optional extras</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#running-your-code-against-it">Running your code against it</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-you-need-for-the-examples">What you need for the examples</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="core-concepts.html">Core concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guides/defining-a-layer.html">Defining a layer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/methods.html">Writing a Method</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/evaluators.html">Writing Evaluators and Executors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/feedback-and-retention.html">Feedback, objectives and retention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/budgets.html">Budgets and limits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/nested-layers.html">Nested layers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/models.html">Models and providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/resume.html">Interrupt and resume</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/observability.html">Observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/api-reference.html">API reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Recipes</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/index.html">Recipes: choosing a pattern</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/single-layer-search.html">Single-layer search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/test-time-adaptation.html">Test-time adaptation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/accumulation.html">Accumulation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/meta-optimization.html">Meta-optimization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harness2.html">Harness² on WorkBuddy-Bench Office</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harvey.html">Harvey LAB</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../development/workflow.html">The development workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../citation.html">Cite Recurva</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+  <button type="button" aria-expanded="false" data-toggle="wy-nav-top"><i class="menu" aria-hidden="true"></i> Contents</button>
+  <a href="../search.html"><i class="magnifier" aria-hidden="true"></i> Search</a>
+
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../docs.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Installation</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="installation">
+<h1>Installation<a class="headerlink" href="#installation" title="Link to this heading"></a></h1>
+<p>Recurva needs <strong>Python 3.12 or newer</strong>. The runtime itself has exactly one
+dependency (<code class="docutils literal notranslate"><span class="pre">rfc8785</span></code>, for canonical JSON); everything else is optional.</p>
+<section id="from-a-clone">
+<h2>From a clone<a class="headerlink" href="#from-a-clone" title="Link to this heading"></a></h2>
+<p>Start from a checkout of the revision you want to run. Verify that it
+contains <code class="docutils literal notranslate"><span class="pre">scripts/bootstrap.sh</span></code> and <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> before continuing.
+CI runs the bootstrap and Make commands on Ubuntu 24.04. Run them from
+the checkout root with Bash, Make and a working <code class="docutils literal notranslate"><span class="pre">python3</span></code> on your PATH.
+The bootstrap uses <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-m</span> <span class="pre">venv</span></code> and needs pip in that virtual
+environment before it can install the pinned tools.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>bash<span class="w"> </span>scripts/bootstrap.sh
+</pre></div>
+</div>
+<p>It installs a pinned <code class="docutils literal notranslate"><span class="pre">uv</span></code>, a managed Python 3.12, and the project with its
+locked dependencies from <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>. Then check that the install works:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>check<span class="w">     </span><span class="c1"># ruff format + lint, mypy, pytest</span>
+</pre></div>
+</div>
+<p>Some Harvey integration tests require external checkouts and skip when those are unavailable.</p>
+<p>If you already have Python 3.12+ and <code class="docutils literal notranslate"><span class="pre">uv</span></code>, you can use this command
+instead, including on Windows.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>sync<span class="w"> </span>--locked<span class="w"> </span>--extra<span class="w"> </span>tensorboard
+</pre></div>
+</div>
+<p>For the remaining <code class="docutils literal notranslate"><span class="pre">python</span></code> commands, activate the environment with
+<code class="docutils literal notranslate"><span class="pre">source</span> <span class="pre">.venv/bin/activate</span></code> in Bash or <code class="docutils literal notranslate"><span class="pre">.\.venv\Scripts\Activate.ps1</span></code> in
+PowerShell. On Windows use <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pytest</span> <span class="pre">-q</span></code> for the test suite.</p>
+</section>
+<section id="optional-extras">
+<h2>Optional extras<a class="headerlink" href="#optional-extras" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Extra</p></th>
+<th class="head"><p>Install</p></th>
+<th class="head"><p>What it adds</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tensorboard</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--extra</span> <span class="pre">tensorboard</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">recurva.tensorboard</span></code> — curves in TensorBoard</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">docs</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">docs-deps</span></code></p></td>
+<td><p>builds this documentation site</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">harvey</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--extra</span> <span class="pre">harvey</span></code></p></td>
+<td><p>runs the <a class="reference internal" href="../examples/harvey.html"><span class="std std-doc">Harvey LAB example</span></a></p></td>
+</tr>
+</tbody>
+</table>
+<p>The core runtime, the <a class="reference internal" href="../recipes/index.html"><span class="std std-doc">recipes</span></a> and <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">recurva.report</span></code> all work without any extra.</p>
+</section>
+<section id="running-your-code-against-it">
+<h2>Running your code against it<a class="headerlink" href="#running-your-code-against-it" title="Link to this heading"></a></h2>
+<p>The core package lives in <code class="docutils literal notranslate"><span class="pre">recurva/</span></code>. For a runtime-only installation,
+run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">.</span></code> from the repository root in your own virtual
+environment. The bootstrap and <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> install the local project in editable
+mode. Run repository examples and recipes from the checkout root.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>recipes.single_layer_search.recipe<span class="w"> </span>--out<span class="w"> </span>runs/r1
+python<span class="w"> </span>-m<span class="w"> </span>recurva.report<span class="w"> </span>--help
+</pre></div>
+</div>
+</section>
+<section id="what-you-need-for-the-examples">
+<h2>What you need for the examples<a class="headerlink" href="#what-you-need-for-the-examples" title="Link to this heading"></a></h2>
+<p>The <a class="reference internal" href="../recipes/index.html"><span class="std std-doc">recipes</span></a> are deliberately self-contained: deterministic
+toy tasks, no model calls, no containers, a few seconds each. Start there.</p>
+<p>The <a class="reference internal" href="../examples/harness2.html"><span class="std std-doc">examples</span></a> are real experiments and need more —
+a container runtime, benchmark data, and an OpenAI-compatible endpoint configured through a
+<code class="docutils literal notranslate"><span class="pre">.env</span></code> file. Each example’s README lists its own requirements.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><code class="docutils literal notranslate"><span class="pre">.env</span></code> is git-ignored and holds credentials such as <code class="docutils literal notranslate"><span class="pre">LLM_BASE_URL</span></code> and
+<code class="docutils literal notranslate"><span class="pre">LLM_API_KEY</span></code>. Never commit it. See <a class="reference internal" href="../guides/models.html"><span class="std std-doc">Models and providers</span></a>
+for how the runtime reads it.</p>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../docs.html" class="btn btn-neutral float-left" title="Recurva documentation" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="quickstart.html" class="btn btn-neutral float-right" title="Quick start" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Recurva authors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script>
+  <script>
+    const menu = document.querySelector(".wy-nav-top button");
+    const sidebar = document.querySelector(".wy-nav-side");
+    new MutationObserver(() => {
+      menu.setAttribute("aria-expanded", sidebar.classList.contains("shift"));
+      if (sidebar.classList.contains("shift")) sidebar.querySelector("a").focus();
+    }).observe(sidebar, {attributes: true, attributeFilter: ["class"]});
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && sidebar.classList.contains("shift")) {
+        menu.click();
+        menu.focus();
+      }
+    });
+  </script>
+
+
+</body>
+</html>

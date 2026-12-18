@@ -1,0 +1,305 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feedback, objectives and retention &mdash; Recurva 0.0.1</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/site.css?v=5096885d" />
+      <link rel="stylesheet" type="text/css" href="../_static/docs.css?v=6f2db8b9" />
+
+  
+    <link rel="shortcut icon" href="../_static/recurva.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5aa371e9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Budgets and limits" href="budgets.html" />
+    <link rel="prev" title="Writing Evaluators and Executors" href="evaluators.html" /> 
+</head>
+
+<body class="wy-body-for-nav">
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="../blog/index.html" >Blog</a>
+      <a href="../docs.html" aria-current="page">Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+  <a class="docs-title" href="../docs.html">Documentation <span>v0.0.1</span></a>
+  
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/core-concepts.html">Core concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="defining-a-layer.html">Defining a layer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="methods.html">Writing a Method</a></li>
+<li class="toctree-l1"><a class="reference internal" href="evaluators.html">Writing Evaluators and Executors</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Feedback, objectives and retention</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#feedback-what-x-becomes">Feedback: what X becomes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#objectives-metrics-to-a-number">Objectives: metrics to a number</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#retention-what-survives">Retention: what survives</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#how-they-fit-together">How they fit together</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#next">Next</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="budgets.html">Budgets and limits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="nested-layers.html">Nested layers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="models.html">Models and providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="resume.html">Interrupt and resume</a></li>
+<li class="toctree-l1"><a class="reference internal" href="observability.html">Observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="api-reference.html">API reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Recipes</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/index.html">Recipes: choosing a pattern</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/single-layer-search.html">Single-layer search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/test-time-adaptation.html">Test-time adaptation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/accumulation.html">Accumulation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/meta-optimization.html">Meta-optimization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harness2.html">Harness² on WorkBuddy-Bench Office</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harvey.html">Harvey LAB</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../development/workflow.html">The development workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../citation.html">Cite Recurva</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+  <button type="button" aria-expanded="false" data-toggle="wy-nav-top"><i class="menu" aria-hidden="true"></i> Contents</button>
+  <a href="../search.html"><i class="magnifier" aria-hidden="true"></i> Search</a>
+
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../docs.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Feedback, objectives and retention</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="feedback-objectives-and-retention">
+<h1>Feedback, objectives and retention<a class="headerlink" href="#feedback-objectives-and-retention" title="Link to this heading"></a></h1>
+<p>Three small policies decide what your Method learns and what survives the run.
+All three are plain callables, so replacing one is a one-line change.</p>
+<section id="feedback-what-x-becomes">
+<h2>Feedback: what X becomes<a class="headerlink" href="#feedback-what-x-becomes" title="Link to this heading"></a></h2>
+<p>An X record is not handed to the Method as-is. A <code class="docutils literal notranslate"><span class="pre">FeedbackPolicy</span></code> projects it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">FeedbackPolicy</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">CommittedCandidate</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">EvaluationRecord</span><span class="p">]],</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span>
+</pre></div>
+</div>
+<p>Two presets ship:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Preset</p></th>
+<th class="head"><p>Payload</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">feedback_full</span></code> (default)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">metrics</span></code>, <code class="docutils literal notranslate"><span class="pre">cases</span></code>, <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code> and <code class="docutils literal notranslate"><span class="pre">artifacts</span></code> (snapshot references) of <strong>every</strong> X suite</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">feedback_metrics</span></code></p></td>
+<td><p>per-suite metric vectors only</p></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p><code class="docutils literal notranslate"><span class="pre">feedback_full</span></code> is the default and it is generous. If your algorithm is meant
+to be score-blind, and your X suite computes a metric for your own curves, that
+metric reaches the Method. Either drop it from <code class="docutils literal notranslate"><span class="pre">metrics</span></code>, or write a policy
+that withholds it.</p>
+</div>
+<p>A custom policy is ordinary code:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">evidence_only</span><span class="p">(</span><span class="n">candidate</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="p">{</span><span class="s2">"trace"</span><span class="p">:</span> <span class="n">r</span><span class="o">.</span><span class="n">diagnostics</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"trace"</span><span class="p">)}</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">x</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+</pre></div>
+</div>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">feedback=evidence_only</span></code> to your layer and audit the trace itself for scores.</p>
+<p>The projection is published as a <code class="docutils literal notranslate"><span class="pre">feedback.released</span></code> event, so you can always
+read back exactly what the Method was given.</p>
+</section>
+<section id="objectives-metrics-to-a-number">
+<h2>Objectives: metrics to a number<a class="headerlink" href="#objectives-metrics-to-a-number" title="Link to this heading"></a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">Objective</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">EvaluationRecord</span><span class="p">]],</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]</span>
+<span class="n">primary_metric</span><span class="p">(</span><span class="s2">"reward"</span><span class="p">)</span>                    <span class="c1"># from the only suite</span>
+<span class="n">primary_metric</span><span class="p">(</span><span class="s2">"reward"</span><span class="p">,</span> <span class="n">suite</span><span class="o">=</span><span class="s2">"heldout"</span><span class="p">)</span>   <span class="c1"># from a named one</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">objective_y</span></code> is <strong>required</strong> when you declare <code class="docutils literal notranslate"><span class="pre">y</span></code>, because retention compares
+by it. The runtime computes <code class="docutils literal notranslate"><span class="pre">objective_x</span></code> at the end for reports and authorized
+parents. <code class="docutils literal notranslate"><span class="pre">stop_when</span></code> receives the released X views directly.</p>
+<p>With multiple suites on the same channel, specify <code class="docutils literal notranslate"><span class="pre">suite=</span></code> explicitly.
+If that suite fails, the objective stays unscored even if another suite succeeds.</p>
+<p>Return <code class="docutils literal notranslate"><span class="pre">None</span></code> for an incomparable candidate. The runtime also treats a non-finite
+objective as <code class="docutils literal notranslate"><span class="pre">None</span></code>, and <code class="docutils literal notranslate"><span class="pre">retain_best</span></code> skips it. A suite that returns a NaN or
+infinite metric produces an <code class="docutils literal notranslate"><span class="pre">eval.failed</span></code> event. Other suites can still succeed.</p>
+</section>
+<section id="retention-what-survives">
+<h2>Retention: what survives<a class="headerlink" href="#retention-what-survives" title="Link to this heading"></a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">RetentionPolicy</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Sequence</span><span class="p">[</span><span class="n">Scored</span><span class="p">],</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">],</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span>
+</pre></div>
+</div>
+<p>Retention runs once for a layer with Y ending in <code class="docutils literal notranslate"><span class="pre">completed</span></code> or <code class="docutils literal notranslate"><span class="pre">stopped</span></code>.
+It writes candidate IDs to <code class="docutils literal notranslate"><span class="pre">RunResult.retained</span></code> and the first retained
+candidate’s targets to <code class="docutils literal notranslate"><span class="pre">retained_targets</span></code>.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Policy</p></th>
+<th class="head"><p>Behaviour</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">retain_best</span></code> (default)</p></td>
+<td><p>keep one candidate with the highest non-missing Y objective</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">retain_none</span></code></p></td>
+<td><p>keep nothing; Y is still computed and sealed</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">retain_none</span></code> is the right choice whenever the algorithm’s own selection must
+stand — a score-blind design, or one where a human decides. Y is still measured
+and still visible to you; it just does not override the algorithm.</p>
+<p>The runtime passes <code class="docutils literal notranslate"><span class="pre">baseline=None</span></code>. A retained candidate can tie or lose to
+the starting artifact. To require a strict gain, submit the starting artifact
+as a candidate named <code class="docutils literal notranslate"><span class="pre">center</span></code> in step one, as in
+<a class="reference internal" href="../recipes/single-layer-search.html"><span class="std std-doc">single-layer search</span></a>. Set
+<code class="docutils literal notranslate"><span class="pre">retention=strict_gain</span></code> to compare on the same Y suite.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">recurva</span><span class="w"> </span><span class="kn">import</span> <span class="n">retain_best</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">strict_gain</span><span class="p">(</span><span class="n">scored</span><span class="p">,</span> <span class="n">baseline</span><span class="p">):</span>
+    <span class="n">start</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">s</span><span class="o">.</span><span class="n">objective</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">scored</span>
+                  <span class="k">if</span> <span class="n">s</span><span class="o">.</span><span class="n">candidate</span><span class="o">.</span><span class="n">step</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">s</span><span class="o">.</span><span class="n">candidate</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"center"</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[]</span> <span class="k">if</span> <span class="n">start</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">retain_best</span><span class="p">(</span><span class="n">scored</span><span class="p">,</span> <span class="n">start</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Retention does not feed back into the run — nothing is restarted from the
+retained candidate. It records a conclusion. What happens next is the caller’s
+decision, and across a nesting edge the parent sees it only if the policy grants
+<code class="docutils literal notranslate"><span class="pre">&quot;retained&quot;</span></code>.</p>
+</div>
+</section>
+<section id="how-they-fit-together">
+<h2>How they fit together<a class="headerlink" href="#how-they-fit-together" title="Link to this heading"></a></h2>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>candidate committed
+   ├─ X suites ──→ feedback policy ──→ view ──→ Method, stop_when
+   │                 └─ objective_x (optional) ──→ curve
+   └─ Y suites ──→ sealed ──→ objective_y ──→ retention ──→ RunResult.retained
+                                └──────────────→ you, the report, the curves
+</pre></div>
+</div>
+</section>
+<section id="next">
+<h2>Next<a class="headerlink" href="#next" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="budgets.html"><span class="std std-doc">Budgets and limits</span></a></p></li>
+<li><p><a class="reference internal" href="observability.html"><span class="std std-doc">Observability</span></a> — where these numbers show up</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="evaluators.html" class="btn btn-neutral float-left" title="Writing Evaluators and Executors" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="budgets.html" class="btn btn-neutral float-right" title="Budgets and limits" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Recurva authors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script>
+  <script>
+    const menu = document.querySelector(".wy-nav-top button");
+    const sidebar = document.querySelector(".wy-nav-side");
+    new MutationObserver(() => {
+      menu.setAttribute("aria-expanded", sidebar.classList.contains("shift"));
+      if (sidebar.classList.contains("shift")) sidebar.querySelector("a").focus();
+    }).observe(sidebar, {attributes: true, attributeFilter: ["class"]});
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && sidebar.classList.contains("shift")) {
+        menu.click();
+        menu.focus();
+      }
+    });
+  </script>
+
+
+</body>
+</html>

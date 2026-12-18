@@ -1,0 +1,355 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Core concepts &mdash; Recurva 0.0.1</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/site.css?v=5096885d" />
+      <link rel="stylesheet" type="text/css" href="../_static/docs.css?v=6f2db8b9" />
+
+  
+    <link rel="shortcut icon" href="../_static/recurva.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5aa371e9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Defining a layer" href="../guides/defining-a-layer.html" />
+    <link rel="prev" title="Quick start" href="quickstart.html" /> 
+</head>
+
+<body class="wy-body-for-nav">
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="../blog/index.html" >Blog</a>
+      <a href="../docs.html" aria-current="page">Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+  <a class="docs-title" href="../docs.html">Documentation <span>v0.0.1</span></a>
+  
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quick start</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Core concepts</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#x-and-y">X and Y</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#having-x-does-not-mean-having-an-x-score">Having X does not mean having an X score</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#same-task-y-and-held-out-y">Same-task Y and held-out Y</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#who-consumes-y">Who consumes Y</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-an-evaluation-returns">What an evaluation returns</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#a-layer-and-its-step-loop">A layer and its step loop</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#nesting">Nesting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#the-event-log">The event log</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#next">Next</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guides/defining-a-layer.html">Defining a layer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/methods.html">Writing a Method</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/evaluators.html">Writing Evaluators and Executors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/feedback-and-retention.html">Feedback, objectives and retention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/budgets.html">Budgets and limits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/nested-layers.html">Nested layers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/models.html">Models and providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/resume.html">Interrupt and resume</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/observability.html">Observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/api-reference.html">API reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Recipes</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/index.html">Recipes: choosing a pattern</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/single-layer-search.html">Single-layer search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/test-time-adaptation.html">Test-time adaptation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/accumulation.html">Accumulation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/meta-optimization.html">Meta-optimization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harness2.html">Harness² on WorkBuddy-Bench Office</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harvey.html">Harvey LAB</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../development/workflow.html">The development workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../citation.html">Cite Recurva</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+  <button type="button" aria-expanded="false" data-toggle="wy-nav-top"><i class="menu" aria-hidden="true"></i> Contents</button>
+  <a href="../search.html"><i class="magnifier" aria-hidden="true"></i> Search</a>
+
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../docs.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Core concepts</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="core-concepts">
+<h1>Core concepts<a class="headerlink" href="#core-concepts" title="Link to this heading"></a></h1>
+<p>Five ideas carry the whole runtime. The first two are the ones worth your
+attention; the rest follow from them.</p>
+<section id="x-and-y">
+<h2>X and Y<a class="headerlink" href="#x-and-y" title="Link to this heading"></a></h2>
+<p>Every evaluation in Recurva is one of two kinds.</p>
+<p><strong>X</strong> is what the Method may see. The runtime projects it into a <em>feedback view</em>
+and hands it back, so the algorithm can decide what to try next.</p>
+<p><strong>Y</strong> is sealed from the Method. It exists for you, for retention, and — across
+a nesting edge, when explicitly authorized — for a parent layer.</p>
+<p>The separation is the point. An algorithm that can read its own evaluation
+optimizes the evaluation. Keeping Y out of the Method’s reach is what makes a
+measured improvement mean anything.</p>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>The runtime enforces this <strong>by the shape of the API</strong>: the context handed to a
+Method has no path to a Y record. That is advisory, not a sandbox. Code in the
+same process can defeat it — by writing a score into a shared file, by putting
+a grade in an X suite’s <code class="docutils literal notranslate"><span class="pre">diagnostics</span></code>, or by passing a child’s Y down through
+<code class="docutils literal notranslate"><span class="pre">params</span></code>. Preventing that is your job, not the runtime’s.</p>
+</div>
+<section id="having-x-does-not-mean-having-an-x-score">
+<h3>Having X does not mean having an X score<a class="headerlink" href="#having-x-does-not-mean-having-an-x-score" title="Link to this heading"></a></h3>
+<p>An X suite may return <strong>no metrics at all</strong> — only trajectories, deliverables
+and process statistics. The inner layer of Harness² works exactly this way: it
+judges purely from evidence and never sees a number. Do not add an X metric
+because it feels incomplete; add it only if your Method uses it.</p>
+</section>
+<section id="same-task-y-and-held-out-y">
+<h3>Same-task Y and held-out Y<a class="headerlink" href="#same-task-y-and-held-out-y" title="Link to this heading"></a></h3>
+<p>When you choose what Y measures, you choose what you will be able to claim.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Y measured on</p></th>
+<th class="head"><p>You can claim</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>the same instance the layer just worked on</p></td>
+<td><p>performance on this instance</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>held-out</strong> instances the layer never touched</p></td>
+<td><p>performance on the independent sample</p></td>
+</tr>
+</tbody>
+</table>
+<p>Choose the evaluation tasks to match the claim. If a validation score guides
+selection, keep a separate test split for the final assessment.</p>
+</section>
+</section>
+<section id="who-consumes-y">
+<h2>Who consumes Y<a class="headerlink" href="#who-consumes-y" title="Link to this heading"></a></h2>
+<p>Decide who will use each declared Y. An accumulation layer may omit Y
+and publish an unverified library for later evaluation.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Consumer</p></th>
+<th class="head"><p>When</p></th>
+<th class="head"><p>How you write it</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>You, plus this layer’s retention</p></td>
+<td><p>the outermost layer — an implicit “layer zero” that is not a <code class="docutils literal notranslate"><span class="pre">LayerRun</span></code></p></td>
+<td><p>set <code class="docutils literal notranslate"><span class="pre">y=</span></code>, <code class="docutils literal notranslate"><span class="pre">objective_y=</span></code>, <code class="docutils literal notranslate"><span class="pre">retention=</span></code>; read Y in the report and the log</p></td>
+</tr>
+<tr class="row-odd"><td><p>A parent layer’s trusted Evaluator</p></td>
+<td><p>the parent scores its own candidates by what a child achieved</p></td>
+<td><p>the edge sets <code class="docutils literal notranslate"><span class="pre">NestingPolicy(observe=frozenset({&quot;status&quot;,</span> <span class="pre">&quot;retained&quot;,</span> <span class="pre">&quot;y&quot;}))</span></code>; the parent reads it from <code class="docutils literal notranslate"><span class="pre">ctx.children.run(...)</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>A retention policy at the boundary</p></td>
+<td><p>the parent’s Method must not see Y, but something must still choose</p></td>
+<td><p>the child’s <code class="docutils literal notranslate"><span class="pre">retention=</span></code> uses Y; the parent observes only <code class="docutils literal notranslate"><span class="pre">&quot;retained&quot;</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>A parent consuming a child’s Y does <strong>not</strong> turn that Y into the parent’s own.
+To compare improvement strategies, give the parent its own Y, sealed from
+its Method. Test any selected winner against the baseline on fresh tasks.
+See the <a class="reference internal" href="../recipes/meta-optimization.html"><span class="std std-doc">meta-optimization</span></a>
+pattern.</p>
+</div>
+</section>
+<section id="what-an-evaluation-returns">
+<h2>What an evaluation returns<a class="headerlink" href="#what-an-evaluation-returns" title="Link to this heading"></a></h2>
+<p>Metrics and feedback are two parallel parts of one record, not alternatives:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>X / Y suite (Evaluator) ──→ EvaluationRecord
+                              ├─ metrics       the metric vector; may be empty
+                              ├─ cases         per-case results
+                              ├─ diagnostics   trajectories, rendered output, reasons
+                              └─ artifacts     snapshots
+
+  X: the feedback policy projects the record into a view ──→ Method
+  Y: the whole record is sealed ──→ you / retention / an authorized parent
+
+  objective_x (optional) / objective_y (required with Y): reduce metrics
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">objective_y</span></code> is <strong>required</strong> whenever you declare a <code class="docutils literal notranslate"><span class="pre">y</span></code> suite, because
+retention compares candidates by it. The optional <code class="docutils literal notranslate"><span class="pre">objective_x</span></code> is computed
+at the end for reporting. Early stopping via <code class="docutils literal notranslate"><span class="pre">stop_when</span></code> reads X feedback
+views directly.</p>
+</section>
+<section id="a-layer-and-its-step-loop">
+<h2>A layer and its step loop<a class="headerlink" href="#a-layer-and-its-step-loop" title="Link to this heading"></a></h2>
+<p>A <code class="docutils literal notranslate"><span class="pre">LayerDefinition</span></code> declares what is optimized (<code class="docutils literal notranslate"><span class="pre">targets</span></code>), who proposes
+(<code class="docutils literal notranslate"><span class="pre">method</span></code>), and how it is measured (<code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>). Running one produces a
+<code class="docutils literal notranslate"><span class="pre">LayerRun</span></code>, which repeats this until a stop condition fires:</p>
+<img src="../_images/mermaid-43c886f2e9b70627dc48e16b1f48aa9d3be0a88c.png" alt="flowchart LR
+    M[&quot;Method.step&lt;br/&gt;reads X feedback&quot;]
+    C[&quot;commit&lt;br/&gt;freeze candidates&quot;]
+    E[&quot;Executor (optional)&lt;br/&gt;run once, share the result&quot;]
+    X[&quot;X evaluation&quot;]
+    Y[&quot;Y evaluation&lt;br/&gt;sealed&quot;]
+    F[&quot;feedback policy&quot;]
+    R[&quot;retention&lt;br/&gt;at the end of the run&quot;]
+
+    M --&gt;|Commit| C
+    C --&gt; X
+    C --&gt; Y
+    C -.-&gt; E
+    E -.-&gt; X
+    E -.-&gt; Y
+    X --&gt; F
+    F --&gt;|view for the next step| M
+    Y --&gt; R" class="mermaid"/>
+<p>X and Y are scheduled together when a candidate is committed. The Method
+does not wait directly for Y, though Y can occupy shared evaluation slots.
+Retention runs at the end of a successful run with Y.</p>
+</section>
+<section id="nesting">
+<h2>Nesting<a class="headerlink" href="#nesting" title="Link to this heading"></a></h2>
+<p>Layers nest. An outer layer declares an inner one and calls it from its
+<strong>trusted Evaluator</strong>: scoring an outer candidate means running a whole inner
+<code class="docutils literal notranslate"><span class="pre">LayerRun</span></code> under it.</p>
+<p>What crosses the boundary is controlled by one object, <code class="docutils literal notranslate"><span class="pre">NestingPolicy</span></code>: <code class="docutils literal notranslate"><span class="pre">mutate</span></code>
+says what the parent may change about the child, <code class="docutils literal notranslate"><span class="pre">observe</span></code> says what comes back.
+<strong><code class="docutils literal notranslate"><span class="pre">observe</span></code> excludes <code class="docutils literal notranslate"><span class="pre">&quot;y&quot;</span></code> by default</strong> — the child’s sealed score does not leak
+upward unless you say so.</p>
+<p>Review the edge permissions alongside shared files and any other channels
+outside the API. See <a class="reference internal" href="../guides/nested-layers.html"><span class="std std-doc">Nested layers</span></a>.</p>
+</section>
+<section id="the-event-log">
+<h2>The event log<a class="headerlink" href="#the-event-log" title="Link to this heading"></a></h2>
+<p>Every run writes an append-only <code class="docutils literal notranslate"><span class="pre">events.jsonl</span></code> plus a content-addressed object
+store. Nothing else is authoritative: the report, the curves and resume are all
+<em>renderings</em> of that log.</p>
+<p>Two consequences worth internalising:</p>
+<ul class="simple">
+<li><p><strong>Resume works by replay.</strong> Finished children are reused by a deterministic
+key rather than re-run.</p></li>
+<li><p><strong>Never transcribe results by hand.</strong> Generate reports from the log, so
+re-running the analysis reproduces every number. See
+<a class="reference internal" href="../guides/observability.html"><span class="std std-doc">Observability</span></a>.</p></li>
+</ul>
+</section>
+<section id="next">
+<h2>Next<a class="headerlink" href="#next" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="../guides/defining-a-layer.html"><span class="std std-doc">Defining a layer</span></a> — turn these concepts into a
+<code class="docutils literal notranslate"><span class="pre">LayerDefinition</span></code>.</p></li>
+<li><p><a class="reference internal" href="../recipes/index.html"><span class="std std-doc">Recipes</span></a> — four patterns, and how to pick one.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="quickstart.html" class="btn btn-neutral float-left" title="Quick start" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="../guides/defining-a-layer.html" class="btn btn-neutral float-right" title="Defining a layer" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Recurva authors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script>
+  <script>
+    const menu = document.querySelector(".wy-nav-top button");
+    const sidebar = document.querySelector(".wy-nav-side");
+    new MutationObserver(() => {
+      menu.setAttribute("aria-expanded", sidebar.classList.contains("shift"));
+      if (sidebar.classList.contains("shift")) sidebar.querySelector("a").focus();
+    }).observe(sidebar, {attributes: true, attributeFilter: ["class"]});
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && sidebar.classList.contains("shift")) {
+        menu.click();
+        menu.focus();
+      }
+    });
+  </script>
+
+
+</body>
+</html>

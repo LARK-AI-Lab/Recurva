@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why the fourth step wins | Recurva</title>
+  <meta name="description" content="In a five-step climb, the best candidate arrives one step before the end. What does the method know, and what does the runtime keep?">
+  <link rel="stylesheet" href="../_static/site.css">
+  <link rel="icon" href="../_static/recurva.svg">
+</head>
+<body class="editorial">
+  <a class="skip-link" href="#main">Skip to content</a>
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="index.html" aria-current="page">Blog</a>
+      <a href="../docs.html" >Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+  
+  <main id="main" role="main">
+<article class="post wrap">
+  <a class="text-link" href="index.html"><i class="arrow back" aria-hidden="true"></i> Blog</a>
+  <p class="label">Evaluation</p>
+  <section class="tex2jax_ignore mathjax_ignore" id="why-the-fourth-step-wins">
+<h1>Why the fourth step wins<a class="headerlink" href="#why-the-fourth-step-wins" title="Link to this heading"></a></h1>
+<p>The smallest experiment in the <a class="reference internal" href="../get-started/quickstart.html"><span class="std std-doc">quick start</span></a>
+walks up the integers. Its method starts at zero and adds one at each step.
+Its evaluator rewards proximity to three.</p>
+<p>Those rules agree until the method reaches three. Then the method takes
+one more step.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head text-right"><p>Step</p></th>
+<th class="head text-right"><p>Candidate</p></th>
+<th class="head text-right"><p>Score</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td class="text-right"><p>1</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>-3</p></td>
+</tr>
+<tr class="row-odd"><td class="text-right"><p>2</p></td>
+<td class="text-right"><p>1</p></td>
+<td class="text-right"><p>-2</p></td>
+</tr>
+<tr class="row-even"><td class="text-right"><p>3</p></td>
+<td class="text-right"><p>2</p></td>
+<td class="text-right"><p>-1</p></td>
+</tr>
+<tr class="row-odd"><td class="text-right"><p>4</p></td>
+<td class="text-right"><p>3</p></td>
+<td class="text-right"><p>0</p></td>
+</tr>
+<tr class="row-even"><td class="text-right"><p>5</p></td>
+<td class="text-right"><p>4</p></td>
+<td class="text-right"><p>-1</p></td>
+</tr>
+</tbody>
+</table>
+<section id="two-decisions-in-one-run">
+<h2>Two decisions in one run<a class="headerlink" href="#two-decisions-in-one-run" title="Link to this heading"></a></h2>
+<p>The method decides <strong>what to try next</strong>. It reads the last integer from
+the X feedback and increments it. The layer’s controls allow five steps.
+There is no rule telling the method to stop at the peak.</p>
+<p>Retention decides <strong>what to keep</strong>. The default policy compares candidates
+by their Y objective. The fourth candidate has the highest score, zero,
+so the result retains <code class="docutils literal notranslate"><span class="pre">climb-1/s4/c0</span></code>.</p>
+</section>
+<section id="read-the-report">
+<h2>Read the report<a class="headerlink" href="#read-the-report" title="Link to this heading"></a></h2>
+<p>Run the <a class="reference internal" href="../get-started/quickstart.html"><span class="std std-doc">complete example</span></a> first, then
+inspect the recorded experiment:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>recurva.report<span class="w"> </span>runs/climb
+</pre></div>
+</div>
+<p>The report shows <code class="docutils literal notranslate"><span class="pre">Y*</span></code> because the developer can inspect evaluations that the
+method could not read through its API. This example deliberately uses the same
+scorer for X and Y. It demonstrates visibility and retention, not performance
+on independent test data.</p>
+<p>For a comparison with separate validation tasks, see
+<a class="reference internal" href="ranking.html"><span class="std std-doc">When the ranking reverses</span></a>.</p>
+</section>
+</section>
+
+</article>
+</main>
+  <footer class="colophon wrap">
+    <div><a href="../index.html">Recurva</a> <span>v0.0.1</span></div>
+    <nav aria-label="Resources">
+      <a href="../citation.html">Citation</a>
+      <a href="https://recurva.readthedocs.io/en/latest/">Read the Docs <i class="external" aria-hidden="true"></i></a>
+    </nav>
+    <a href="https://github.com/LARK-AI-Lab/Recurva/blob/main/LICENSE">Apache-2.0 <i class="external" aria-hidden="true"></i></a>
+  </footer>
+</body>
+</html>

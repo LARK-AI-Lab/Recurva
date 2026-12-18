@@ -1,0 +1,326 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Observability &mdash; Recurva 0.0.1</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/site.css?v=5096885d" />
+      <link rel="stylesheet" type="text/css" href="../_static/docs.css?v=6f2db8b9" />
+
+  
+    <link rel="shortcut icon" href="../_static/recurva.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5aa371e9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="API reference" href="api-reference.html" />
+    <link rel="prev" title="Interrupt and resume" href="resume.html" /> 
+</head>
+
+<body class="wy-body-for-nav">
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="../blog/index.html" >Blog</a>
+      <a href="../docs.html" aria-current="page">Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+  <a class="docs-title" href="../docs.html">Documentation <span>v0.0.1</span></a>
+  
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/core-concepts.html">Core concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="defining-a-layer.html">Defining a layer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="methods.html">Writing a Method</a></li>
+<li class="toctree-l1"><a class="reference internal" href="evaluators.html">Writing Evaluators and Executors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="feedback-and-retention.html">Feedback, objectives and retention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="budgets.html">Budgets and limits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="nested-layers.html">Nested layers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="models.html">Models and providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="resume.html">Interrupt and resume</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Observability</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-report">The report</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#curves-in-tensorboard">Curves in TensorBoard</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#your-own-metrics">Your own metrics</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#reading-the-log-directly">Reading the log directly</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#generate-reports-do-not-transcribe-them">Generate reports, do not transcribe them</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#next">Next</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="api-reference.html">API reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Recipes</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/index.html">Recipes: choosing a pattern</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/single-layer-search.html">Single-layer search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/test-time-adaptation.html">Test-time adaptation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/accumulation.html">Accumulation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/meta-optimization.html">Meta-optimization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harness2.html">Harness² on WorkBuddy-Bench Office</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../examples/harvey.html">Harvey LAB</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../development/workflow.html">The development workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../citation.html">Cite Recurva</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+  <button type="button" aria-expanded="false" data-toggle="wy-nav-top"><i class="menu" aria-hidden="true"></i> Contents</button>
+  <a href="../search.html"><i class="magnifier" aria-hidden="true"></i> Search</a>
+
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../docs.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Observability</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="observability">
+<h1>Observability<a class="headerlink" href="#observability" title="Link to this heading"></a></h1>
+<p>Everything comes from <code class="docutils literal notranslate"><span class="pre">events.jsonl</span></code>. The report, the curves and resume are all
+renderings of that one append-only log — nothing else is authoritative.</p>
+<section id="the-report">
+<h2>The report<a class="headerlink" href="#the-report" title="Link to this heading"></a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>recipes.accumulation.recipe<span class="w"> </span>--out<span class="w"> </span>runs/stream
+python<span class="w"> </span>-m<span class="w"> </span>recurva.report<span class="w"> </span>runs/stream
+</pre></div>
+</div>
+<p>Example output from the repository recipe (timings vary).</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>stream-1 &lt;root&gt; completed steps=3 0.0s X(-) Y*(-) retained=[] evaluations=21 child_runs=3
+  task-2 [t1] &lt;trusted-evaluation&gt; stopped steps=3 0.0s X(-) Y*(best=1 n=3) retained=[] evaluations=6
+  task-3 [t2] &lt;trusted-evaluation&gt; stopped steps=3 0.0s X(-) Y*(best=0.8 n=3) retained=[] evaluations=6
+  task-4 [t3] &lt;trusted-evaluation&gt; stopped steps=3 0.0s X(-) Y*(best=1 n=3) retained=[] evaluations=6
+(* = sealed Y, developer view)
+usage by source:
+  child:task: child_runs=3
+  eval:x:episode: evaluations=3
+  eval:x:evidence: evaluations=9
+  eval:y:grade*: evaluations=9
+  step: steps=12
+framework overhead: 0.007s store + 0.0s ledger of 0.01s wall (74.1932%)
+</pre></div>
+</div>
+<p>What to read:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Part</p></th>
+<th class="head"><p>Tells you</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>the tree</p></td>
+<td><p>run shape, labels and kinds. Compare actual child starts with <code class="docutils literal notranslate"><span class="pre">child_runs</span></code>, which includes attempts blocked by a budget</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">X(...)</span></code> / <code class="docutils literal notranslate"><span class="pre">Y*(...)</span></code></p></td>
+<td><p>best objective and count of candidates with numeric objectives. A dash means no numeric objectives, even if suites ran</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">retained=[]</span></code></p></td>
+<td><p>check policy, status, Y configuration and missing scores. The runtime supplies no baseline</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">usage</span> <span class="pre">by</span> <span class="pre">source</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">eval:x:&lt;suite&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">eval:y:&lt;suite&gt;</span></code> (sealed, <code class="docutils literal notranslate"><span class="pre">*</span></code>), <code class="docutils literal notranslate"><span class="pre">child:&lt;layer&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">step</span></code>. <strong>A charge under the wrong source is a sealing bug, not a reporting bug</strong></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">framework</span> <span class="pre">overhead</span></code></p></td>
+<td><p>high at toy scale is meaningless; high at real scale means the store or ledger is a bottleneck</p></td>
+</tr>
+</tbody>
+</table>
+<p>For coverage, match <code class="docutils literal notranslate"><span class="pre">eval.started</span></code>, <code class="docutils literal notranslate"><span class="pre">eval.finished</span></code> and <code class="docutils literal notranslate"><span class="pre">eval.failed</span></code> by
+candidate, role and suite. A missing Y score does not mark X feedback failed.
+CSV gives metric points and JSON gives run summaries. For paired comparisons,
+save task and repeat identifiers in <code class="docutils literal notranslate"><span class="pre">EvaluationRecord.cases</span></code> and read them
+from <code class="docutils literal notranslate"><span class="pre">eval.finished</span></code> events.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>recurva.report<span class="w"> </span>runs/stream<span class="w"> </span>--csv<span class="w"> </span>metrics.csv<span class="w"> </span>--html<span class="w"> </span>report.html
+python<span class="w"> </span>-m<span class="w"> </span>recurva.report<span class="w"> </span>runs/stream<span class="w"> </span>--json
+python<span class="w"> </span>-m<span class="w"> </span>recurva.report<span class="w"> </span>runs/stream<span class="w"> </span>--price<span class="w"> </span><span class="nv">input_tokens</span><span class="o">=</span><span class="m">0</span>.3,output_tokens<span class="o">=</span><span class="m">1</span>.2
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">--price</span></code> is USD per million tokens. The report is a <strong>developer</strong> view: sealed
+records are included and marked.</p>
+</section>
+<section id="curves-in-tensorboard">
+<h2>Curves in TensorBoard<a class="headerlink" href="#curves-in-tensorboard" title="Link to this heading"></a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>recurva.tensorboard<span class="w"> </span>runs/stream
+python<span class="w"> </span>-m<span class="w"> </span>recurva.tensorboard<span class="w"> </span>runs/stream<span class="w"> </span>--follow
+tensorboard<span class="w"> </span>--logdir<span class="w"> </span>runs/stream/tensorboard
+</pre></div>
+</div>
+<p>Install the <code class="docutils literal notranslate"><span class="pre">tensorboard</span></code> extra. Choose one export command. With <code class="docutils literal notranslate"><span class="pre">--follow</span></code>
+the exporter waits for the log, updates during a run and follows interruptions
+through resume. Without it the experiment must already have an event log.</p>
+<p>The default destination is <code class="docutils literal notranslate"><span class="pre">&lt;experiment&gt;/tensorboard</span></code>. For <code class="docutils literal notranslate"><span class="pre">--logdir</span></code>, use
+a new or empty directory or an unmodified export of the same experiment.
+The exporter refuses the source directory, its ancestors, links, unmarked
+older exports and unrelated files. Choose a fresh path if a check fails.</p>
+<p>Tags are grouped by layer, <code class="docutils literal notranslate"><span class="pre">layer_0</span></code> innermost, so curves from the same depth
+stack on one chart:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>layer_L/metrics_x/&lt;suite&gt;/&lt;metric&gt;/&lt;candidate&gt;   one curve per candidate name
+layer_L/metrics_x/&lt;suite&gt;/&lt;metric&gt;/main          the main candidate
+layer_L/metrics_y/...                            sealed, developer view
+layer_L/objective_x/..., objective_y/...
+layer_L/basics/step_seconds|candidates|input_tokens|output_tokens|cost_usd|model_calls|child_runs|evaluations
+layer_L/usage_cumulative/&lt;dim&gt;                   local charges
+layer_L/usage_subtree_cumulative/&lt;dim&gt;           including descendants
+layer_L/custom/&lt;name&gt;, layer_L/custom_sealed/&lt;name&gt;
+</pre></div>
+</div>
+<p>Use the root’s <code class="docutils literal notranslate"><span class="pre">usage_subtree_cumulative/*</span></code> for the whole experiment.
+Both cumulative series use event sequence as the horizontal axis for
+<code class="docutils literal notranslate"><span class="pre">input_tokens</span></code>, <code class="docutils literal notranslate"><span class="pre">output_tokens</span></code>, <code class="docutils literal notranslate"><span class="pre">model_calls</span></code>, <code class="docutils literal notranslate"><span class="pre">cost_usd</span></code>, <code class="docutils literal notranslate"><span class="pre">evaluations</span></code>
+and <code class="docutils literal notranslate"><span class="pre">child_runs</span></code>. Other curves use Method steps. For custom budget
+dimensions sum the raw <code class="docutils literal notranslate"><span class="pre">usage</span></code> events once across the relevant runs.</p>
+<section id="your-own-metrics">
+<h3>Your own metrics<a class="headerlink" href="#your-own-metrics" title="Link to this heading"></a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">ctx</span><span class="o">.</span><span class="n">metric</span><span class="p">(</span><span class="s2">"search/step_size"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">step_size</span><span class="p">)</span>   <span class="c1"># "/" groups in the UI</span>
+<span class="n">ctx</span><span class="o">.</span><span class="n">metric</span><span class="p">(</span><span class="s2">"harness/inv1/chars"</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The step defaults sensibly: the current step in a Method, the evaluated
+candidate’s step in an Evaluator. Metrics written in a Y evaluator are marked
+sealed and exported under <code class="docutils literal notranslate"><span class="pre">custom_sealed/</span></code>.</p>
+<div class="admonition tip">
+<p class="admonition-title">Tip</p>
+<p>Candidate <strong>names</strong> are the curve identity, so keep them stable across steps.
+Unstable names show up as a fan of single-point curves.</p>
+</div>
+</section>
+</section>
+<section id="reading-the-log-directly">
+<h2>Reading the log directly<a class="headerlink" href="#reading-the-log-directly" title="Link to this heading"></a></h2>
+<p>The context methods <code class="docutils literal notranslate"><span class="pre">log</span></code>, <code class="docutils literal notranslate"><span class="pre">metric</span></code> and <code class="docutils literal notranslate"><span class="pre">heartbeat</span></code> preserve custom fields
+that conflict with event metadata under <code class="docutils literal notranslate"><span class="pre">user_fields</span></code>. For example,
+<code class="docutils literal notranslate"><span class="pre">ctx.heartbeat(seq=&quot;epoch-2&quot;)</span></code> records the label in <code class="docutils literal notranslate"><span class="pre">event[&quot;user_fields&quot;][&quot;seq&quot;]</span></code>
+and keeps <code class="docutils literal notranslate"><span class="pre">event[&quot;seq&quot;]</span></code> as the journal sequence number.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">islice</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">recurva</span><span class="w"> </span><span class="kn">import</span> <span class="n">Store</span>
+
+<span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">islice</span><span class="p">(</span><span class="n">Store</span><span class="p">(</span><span class="s2">"runs/stream"</span><span class="p">)</span><span class="o">.</span><span class="n">events</span><span class="p">(),</span> <span class="mi">40</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">e</span><span class="p">[</span><span class="s2">"seq"</span><span class="p">],</span> <span class="n">e</span><span class="p">[</span><span class="s2">"type"</span><span class="p">],</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"run"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"candidate"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+</pre></div>
+</div>
+<p>Useful types: <code class="docutils literal notranslate"><span class="pre">run.started</span></code>, <code class="docutils literal notranslate"><span class="pre">step.started</span></code>, <code class="docutils literal notranslate"><span class="pre">step.committed</span></code>,
+<code class="docutils literal notranslate"><span class="pre">feedback.released</span></code>, <code class="docutils literal notranslate"><span class="pre">eval.failed</span></code>, <code class="docutils literal notranslate"><span class="pre">retention</span></code>, <code class="docutils literal notranslate"><span class="pre">child.reused</span></code>,
+<code class="docutils literal notranslate"><span class="pre">run.finished</span></code>. When a Method behaved oddly, read <code class="docutils literal notranslate"><span class="pre">feedback.released</span></code> — it is
+exactly what the Method was given.</p>
+</section>
+<section id="generate-reports-do-not-transcribe-them">
+<h2>Generate reports, do not transcribe them<a class="headerlink" href="#generate-reports-do-not-transcribe-them" title="Link to this heading"></a></h2>
+<p>For anything you intend to publish, write a script that reads the run
+directories and emits the prose, tables and figures, so re-running it
+reproduces every number.</p>
+</section>
+<section id="next">
+<h2>Next<a class="headerlink" href="#next" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="../development/workflow.html"><span class="std std-doc">The development workflow</span></a> — where this fits in
+the procedure</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="resume.html" class="btn btn-neutral float-left" title="Interrupt and resume" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="api-reference.html" class="btn btn-neutral float-right" title="API reference" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Recurva authors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script>
+  <script>
+    const menu = document.querySelector(".wy-nav-top button");
+    const sidebar = document.querySelector(".wy-nav-side");
+    new MutationObserver(() => {
+      menu.setAttribute("aria-expanded", sidebar.classList.contains("shift"));
+      if (sidebar.classList.contains("shift")) sidebar.querySelector("a").focus();
+    }).observe(sidebar, {attributes: true, attributeFilter: ["class"]});
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && sidebar.classList.contains("shift")) {
+        menu.click();
+        menu.focus();
+      }
+    });
+  </script>
+
+
+</body>
+</html>

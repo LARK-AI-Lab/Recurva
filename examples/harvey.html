@@ -1,0 +1,245 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Harvey LAB &mdash; Recurva 0.0.1</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/site.css?v=5096885d" />
+      <link rel="stylesheet" type="text/css" href="../_static/docs.css?v=6f2db8b9" />
+
+  
+    <link rel="shortcut icon" href="../_static/recurva.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5aa371e9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="The development workflow" href="../development/workflow.html" />
+    <link rel="prev" title="Harness² on WorkBuddy-Bench Office" href="harness2.html" /> 
+</head>
+
+<body class="wy-body-for-nav">
+  
+  <header class="masthead">
+  <div class="wrap">
+    <a class="wordmark" href="../index.html" aria-label="Recurva home">
+      <img src="../_static/Recurva-capital-color.png" alt="Recurva" width="154" height="30">
+    </a>
+    <nav aria-label="Main">
+      <a href="../index.html" >Home</a>
+      <a href="../blog/index.html" >Blog</a>
+      <a href="../docs.html" aria-current="page">Doc<span class="long-label">umentation</span><span class="short-label">s</span></a>
+      <a class="repo" href="https://github.com/LARK-AI-Lab/Recurva" aria-label="GitHub repository">
+        <i class="icon-git" aria-hidden="true"></i><span>GitHub</span><i class="external" aria-hidden="true"></i>
+      </a>
+    </nav>
+  </div>
+</header>
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+  <a class="docs-title" href="../docs.html">Documentation <span>v0.0.1</span></a>
+  
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../get-started/core-concepts.html">Core concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../guides/defining-a-layer.html">Defining a layer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/methods.html">Writing a Method</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/evaluators.html">Writing Evaluators and Executors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/feedback-and-retention.html">Feedback, objectives and retention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/budgets.html">Budgets and limits</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/nested-layers.html">Nested layers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/models.html">Models and providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/resume.html">Interrupt and resume</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/observability.html">Observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guides/api-reference.html">API reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Recipes</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/index.html">Recipes: choosing a pattern</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/single-layer-search.html">Single-layer search</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/test-time-adaptation.html">Test-time adaptation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/accumulation.html">Accumulation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../recipes/meta-optimization.html">Meta-optimization</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="harness2.html">Harness² on WorkBuddy-Bench Office</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Harvey LAB</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#shape">Shape</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#integration">Integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#running-it">Running it</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../development/workflow.html">The development workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development/contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../citation.html">Cite Recurva</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+  <button type="button" aria-expanded="false" data-toggle="wy-nav-top"><i class="menu" aria-hidden="true"></i> Contents</button>
+  <a href="../search.html"><i class="magnifier" aria-hidden="true"></i> Search</a>
+
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../docs.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Harvey LAB</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section class="tex2jax_ignore mathjax_ignore" id="harvey-lab">
+<h1>Harvey LAB<a class="headerlink" href="#harvey-lab" title="Link to this heading"></a></h1>
+<p>This example compares a fixed harness with score-blind, two-level Harness²
+on the <strong>Harvey Legal Agent Benchmark</strong> across 24 practice areas.</p>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>A live run needs external task code, data, a LAB checkout, the arm spec and
+Podman. The repository includes synthetic offline tests. See
+the <a class="reference external" href="https://github.com/LARK-AI-Lab/Recurva/blob/main/examples/harvey/README.md">Harvey setup guide</a>
+for the required checkouts and paths.</p>
+</div>
+<section id="shape">
+<h2>Shape<a class="headerlink" href="#shape" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p></p></th>
+<th class="head"><p></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>outer</strong> <code class="docutils literal notranslate"><span class="pre">harvey-stream</span></code></p></td>
+<td><p>one practice area, tasks in fixed order; carries state and a per-area experience library forward</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>inner</strong> <code class="docutils literal notranslate"><span class="pre">harvey-task</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">base</span></code> arm: one step, always the initial harness. <code class="docutils literal notranslate"><span class="pre">h2-rear-k1</span></code> arm: up to three steps — base, parallel invariant/domain proposals, then aggregate</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>execution</strong></p></td>
+<td><p>each stage runs the pinned external Harvey LAB agent inside a Podman container; the editable surface is <code class="docutils literal notranslate"><span class="pre">system_prompt.md</span></code> and <code class="docutils literal notranslate"><span class="pre">skills/**</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>scoring</strong></p></td>
+<td><p>entirely offline, after the run; the online run is score-blind (<code class="docutils literal notranslate"><span class="pre">y={}</span></code>, <code class="docutils literal notranslate"><span class="pre">retain_none</span></code>)</p></td>
+</tr>
+</tbody>
+</table>
+<p>The score-blindness is enforced structurally: a <code class="docutils literal notranslate"><span class="pre">no_scores</span></code> guard in the planner
+keeps any score or rubric field out of the online state. The run writes a
+<code class="docutils literal notranslate"><span class="pre">sealed.json</span></code> at the end, and grading happens separately.</p>
+</section>
+<section id="integration">
+<h2>Integration<a class="headerlink" href="#integration" title="Link to this heading"></a></h2>
+<p><strong>External execution.</strong> <code class="docutils literal notranslate"><span class="pre">lab_executor.py</span></code> starts <code class="docutils literal notranslate"><span class="pre">lab_worker.py</span></code> as a host
+subprocess. The worker invokes the LAB actor in Podman and forwards model
+calls to <code class="docutils literal notranslate"><span class="pre">ctx.chat</span></code> over standard input and output.</p>
+<p><strong>A custom provider.</strong> <code class="docutils literal notranslate"><span class="pre">key_provider.py</span></code> rotates multiple API keys with
+cooldowns and backoff, built by subclassing <code class="docutils literal notranslate"><span class="pre">OpenAIProvider</span></code> and reusing
+<code class="docutils literal notranslate"><span class="pre">read_sse_stream</span></code> / <code class="docutils literal notranslate"><span class="pre">set_read_timeout</span></code>. <code class="docutils literal notranslate"><span class="pre">strict_stream_provider.py</span></code> adds
+frame-level validation of streaming usage. Both are worth reading before you
+write your own — see <a class="reference internal" href="../guides/models.html"><span class="std std-doc">Models and providers</span></a>.</p>
+<p><strong>Paired comparison.</strong> Both arms run on the same 100 tasks in the same order.
+The report keeps missing grades separate from confirmed task failures.</p>
+</section>
+<section id="running-it">
+<h2>Running it<a class="headerlink" href="#running-it" title="Link to this heading"></a></h2>
+<p>Run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span> <span class="pre">--extra</span> <span class="pre">harvey</span></code> to install the Python helper dependency.
+You also need Podman, a separate project checkout containing
+<code class="docutils literal notranslate"><span class="pre">downstreams/tasks/src/gear_tasks/harvey/</span></code>, the Harvey LAB source, and task
+data. The default profile in <code class="docutils literal notranslate"><span class="pre">run_with_key.py</span></code> also loads the upstream
+Harness² source. See <code class="docutils literal notranslate"><span class="pre">examples/harvey/README.md</span></code> for paths and configuration.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The coordinator skips sealed arms and resumes intact ones. Runs that ended in a
+failed terminal state are not resumed in place — see
+<a class="reference internal" href="../guides/resume.html"><span class="std std-doc">Interrupt and resume</span></a>.</p>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="harness2.html" class="btn btn-neutral float-left" title="Harness² on WorkBuddy-Bench Office" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="../development/workflow.html" class="btn btn-neutral float-right" title="The development workflow" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Recurva authors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script>
+  <script>
+    const menu = document.querySelector(".wy-nav-top button");
+    const sidebar = document.querySelector(".wy-nav-side");
+    new MutationObserver(() => {
+      menu.setAttribute("aria-expanded", sidebar.classList.contains("shift"));
+      if (sidebar.classList.contains("shift")) sidebar.querySelector("a").focus();
+    }).observe(sidebar, {attributes: true, attributeFilter: ["class"]});
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && sidebar.classList.contains("shift")) {
+        menu.click();
+        menu.focus();
+      }
+    });
+  </script>
+
+
+</body>
+</html>
