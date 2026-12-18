@@ -7,6 +7,8 @@
 <p align="center">
   <a href="https://arxiv.org/abs/2612.29132"><img src="https://img.shields.io/badge/arXiv-Technical%20Report-B31B1B" alt="Technical Report"></a>
   &nbsp;
+  <a href="https://huggingface.co/papers/2612.29132"><img src="https://img.shields.io/badge/Hugging%20Face-Papers-FFD21E?logo=huggingface" alt="Hugging Face Papers"></a>
+  &nbsp;
   <a href="https://recurva.readthedocs.io/en/latest/"><img src="https://img.shields.io/badge/docs-Read%20the%20Docs-8A2BE2" alt="Documentation"></a>
 </p>
 
