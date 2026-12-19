@@ -1,29 +1,29 @@
 <article class="preview">
   <div class="chart" aria-hidden="true">
     <svg viewBox="0 0 400 255">
-      {% if post.chart == "ranking" %}
-        <text x="84" y="39">Training (X)</text>
-        <text x="316" y="39">Held-out (Y)</text>
-        {% for name, train, heldout, x in [('Grow', 99, 95, 138), ('Shrink', 96, 100, 235)] %}
-          {% set start = 69 + (100 - train) * 24 %}
-          {% set end = 69 + (100 - heldout) * 24 %}
-          <g {% if name == 'Grow' %}class="secondary"{% endif %}>
-            <path d="M84 {{ start }} L316 {{ end }} M{{ x-29 }} 226 h18"/>
-            <circle cx="84" cy="{{ start }}" r="5"/><circle cx="316" cy="{{ end }}" r="5"/>
-            <text x="51" y="{{ start+6 }}" class="value">{{ train }}%</text>
-            <text x="353" y="{{ end+6 }}" class="value">{{ heldout }}%</text>
-            <text x="{{ x }}" y="231" text-anchor="start">{{ name }}</text>
-          </g>
-        {% endfor %}
-      {% elif post.chart == "climb" %}
-        <path class="secondary" d="M56 180 L128 140 L200 100 L272 60 L344 100"/>
-        {% for score in [-3, -2, -1, 0, -1] %}
-          <g transform="translate({{ 56 + loop.index0 * 72 }},0)" {% if score %}class="secondary"{% endif %}>
-            <text y="{{ 40 - score * 40 }}" class="value">{{ score }}</text>
-            <circle cy="{{ 60 - score * 40 }}" r="6"/>
-            <text y="220">Step {{ loop.index }}</text>
-          </g>
-        {% endfor %}
+      {% if post.chart == "nested-loops" %}
+        <text x="52" y="34" text-anchor="start" class="secondary">Objective J(θ)</text>
+        <line x1="52" y1="196" x2="352" y2="196" stroke="#d5d8e6" stroke-width="1.2"/>
+        <line x1="52" y1="124" x2="352" y2="124" stroke="#dfe2ee" stroke-width="1" stroke-dasharray="3 4"/>
+        <g class="secondary">
+          <path d="M56 184 L128 150 L200 130 L272 118 L344 112"/>
+          {% for x, y in [(56, 184), (128, 150), (200, 130), (272, 118), (344, 112)] %}
+            <circle cx="{{ x }}" cy="{{ y }}" r="4.5"/>
+          {% endfor %}
+          <path d="M58 228 h18"/>
+          <text x="83" y="233" text-anchor="start">Self-improvement</text>
+        </g>
+        <g>
+          <line x1="344" y1="54" x2="344" y2="112" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4" opacity="0.5"/>
+          <path d="M56 184 L128 174 L200 152 L272 114 L344 54"/>
+          {% for x, y in [(56, 184), (128, 174), (200, 152), (272, 114)] %}
+            <circle cx="{{ x }}" cy="{{ y }}" r="5"/>
+          {% endfor %}
+          <circle cx="344" cy="54" r="6"/>
+          <text x="278" y="62" class="value">d²J/dt² &gt; 0</text>
+          <path d="M226 228 h18"/>
+          <text x="251" y="233" text-anchor="start">Recursive (RSI)</text>
+        </g>
       {% endif %}
     </svg>
   </div>
