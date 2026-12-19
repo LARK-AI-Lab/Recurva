@@ -7,6 +7,7 @@
   <meta name="description" content="{% block description %}{{ meta.summary|e if meta else 'Recurva is a Python framework for recursive self-improvement through nested loops.' }}{% endblock %}">
   <link rel="stylesheet" href="{{ pathto('_static/site.css', 1) }}">
   <link rel="icon" href="{{ favicon_url }}">
+  {% block head %}{% endblock %}
 </head>
 <body class="editorial">
   <a class="skip-link" href="#main">Skip to content</a>

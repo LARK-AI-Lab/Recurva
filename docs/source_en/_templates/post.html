@@ -1,4 +1,11 @@
 {% extends 'site.html' %}
+{% block head %}
+  {%- for js in script_files %}
+    {%- if (js.filename and 'mathjax' in js.filename|lower) or ('MathJax' in js.attributes.get('body', '')) %}
+  {{ js_tag(js) }}
+    {%- endif %}
+  {%- endfor %}
+{% endblock %}
 {% block main %}
 <article class="post wrap">
   <a class="text-link" href="{{ pathto('blog/index') }}"><i class="arrow back" aria-hidden="true"></i> Blog</a>
