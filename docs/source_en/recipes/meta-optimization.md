@@ -28,6 +28,16 @@ propose new settings. Step three halves the search radius. Its smaller
 setting also scores 100% on validation tasks. After checking coverage, `retain_complete` delegates to
 `retain_best`, which keeps the earlier `s2:shrink` on a tie.
 
+### Checking the winner on new tasks
+
+Tasks `e` and `f` helped select `s2:shrink` through `retain_best`, even though
+`MetaSearch` never saw their scores. For a separate test, freeze the winning
+`initial_step` and `decay` and compare them with the inner defaults (`10.0`, `0.5`).
+On each new task, start both searches at threshold `50.0` and give them the
+same cases and three steps (seven proposals each). Report the difference in
+delivered accuracy for each pair. For the reasoning behind matching the search
+budgets, see [Wang et al., §6.3](https://wkqdzkd.github.io/Awesome-Reliable-Self-Evolving-Agents/Diving_into_Reliable_Self-Evolving_Agents_A_Survey.pdf#page=45).
+
 ## The shape
 
 | | |
